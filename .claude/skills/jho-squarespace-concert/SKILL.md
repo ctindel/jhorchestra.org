@@ -132,6 +132,14 @@ Check in this order. Report each item as verified or not verified.
      rows.filter(r=>r.s!==r.want||!/^\d{4}–\d{4}$/.test(r.s||''))  // must be []
      ```
 
+   - **Also check the rendered Archives headings** (found 2026-11-02): the footer builds each event's season from its
+     `jho-data` fetched per event page. When that fetch fails (about 52 parallel fetches; it fails intermittently and
+     silently returns `{}`), the event falls back to `getSeason(date)`. That fallback used to emit two-digit
+     `2014–15`, which split the group. `getSeason` now emits `YYYY–YYYY` (backup:
+     `squarespace-backup/20261101/code-injection/footer-before-season-fallback.html`). The data check above cannot see
+     this, so also load `/archives` in a hidden iframe several times and require every
+     `.jho-archive-season-heading` to match `^\d{4}–\d{4} Season$`, with no duplicates and 52 cards. A failed fetch still
+     drops that event's links silently, so a heading check alone does not prove all links rendered.
    - Repo files: `node .claude/skills/jho-squarespace-concert/check-seasons.mjs` (validates `jho-data/*.json`; tests:
      `node --test .claude/skills/jho-squarespace-concert/check-seasons.test.mjs`).
 
