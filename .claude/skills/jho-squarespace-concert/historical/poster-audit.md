@@ -99,4 +99,13 @@ resized locally with PIL (`python3 -I`, LANCZOS, PNG optimize).
   Concerts panel > Past Events > row > Edit > click image block > pencil > REPLACE > Select from library > search `<date>_JHO_Poster_Web` > tile > ADD > Save > Exit;
   then row "..." > Settings > REMOVE IMAGE > SEARCH FOR IMAGES > search > tile > ADD > SAVE. For a block-less event: "+" under the Code block > Image > Add an image > Select from library.
 - Anomaly 20150308 (programPdf is the 20150311 PDF): not checked in this run.
+- Placeholder run (2026-11-02): 9 events with no real poster anywhere (20140504, 20140706, 20150502, 20150705, 20160703,
+  20220703 still showed JHO_Poster_May_2026; 20170702, 20180701, 20181215 had an empty featured image, i.e. blank box on
+  Archives) now use `website/placeholder/JHO_Concert_Placeholder_Web.png` (1000x1294, generic, no date; made with the
+  jho-concert-poster toolchain, uploaded once into the new folder `website/placeholder`). Done by Event Settings > REMOVE
+  IMAGE (where present) > SEARCH FOR IMAGES > tile > ADD > SAVE. None of the 9 has a body image block, so only the
+  featured image changed. Backup: `squarespace-backup/20261102/placeholder-before/` (9 event JSONs).
+  Verified: API GET of all 9 shows the placeholder filename, originalSize 1000x1294. Archives (editor preview): 52 cards,
+  14 seasons, 9 placeholder images, 0 May 2026 images, 0 empty-src or missing-poster boxes. All 56 events scanned: the only
+  `assetUrl` still containing JHO_Poster_May_2026 is the draft `event-two-w7zrh-s4xbg-zj87b`; none has an empty `assetUrl`.
 - Library note: 20231212 folder holds two older Color PNGs plus the new Web file; nothing deleted.
