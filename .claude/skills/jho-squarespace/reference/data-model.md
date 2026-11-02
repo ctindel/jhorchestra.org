@@ -50,7 +50,7 @@ See `ui-recipes.md` (Event Settings, Location recipe). Status values: Draft, Nee
 | `recordingYouTube` | "Recording" button |
 | `programPdf` | "Program PDF" button. Value is a path such as `/s/<file>.pdf`; a leading `/` becomes the site origin |
 | `podcastSpotify` | "Spotify" button |
-| `podcastYouTube` | "YouTube" button |
+| `podcastYouTube` | "Pre-concert Podcast" button (label changed from "YouTube" on 2026-11-02; the YouTube link is the pre-concert podcast video, not a recording) |
 | `season`, `venue` | Grouping, and card venue text (else the event's location title). `season` is **always** `YYYY–YYYY` (EN DASH U+2013), see below |
 | `program`, `conductor`, `soloists` | Read and stored. Not rendered |
 | `mapUrl` | **Unused.** Present in the 20261209 block (added 2026-11-01). The owner chose no map-link script, so nothing reads it |
