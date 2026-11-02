@@ -124,6 +124,8 @@ Check the result afterwards from the page's HTML, not the editor.
    `fetch('/s/<name>',{method:'HEAD'})` from the admin tab: 404 means not stored, a CORS error means it redirects (stored).
 6. Click **Exit**. **Never Save** the page you borrowed the dialog from. No prompt appeared when exiting.
 
+- **Stale tabs overwrite edits (2026-11-01):** an already-open Code Injection tab holds the text from when it loaded, and Save from it overwrites newer saved edits (two fixes clobbered each other). Always open a fresh tab, reload, and edit from the freshly read saved text; close stale editor tabs without saving.
+
 ## Edit the footer text (VERIFIED)
 
 The footer is a global section. Edit it from any page editor.
