@@ -102,6 +102,7 @@ Check in this order. Report each item as verified or not verified.
    `excerpt` and `assetUrl` are set. `assetUrl` and `originalSize` show the Web PNG (`1000x1294`, file name
    `<YYYYMMDD>_JHO_Poster_Web.png`). In `/concerts?format=json`, the event is in `upcoming[]` (future) or
    `past[]` (past). For a published event, `workflowState` is 1.
+0. No event may use another concert's poster: the poster file name's date must equal the event's date (`urlId`). Historical events were cloned from 20260520 and inherited its poster (found 2026-11-01); never clone the poster.
 1a. Poster is the Web image: fetch `/concerts/<slug>` and parse it. The one `.image-block img` has `data-src`
    ending `<YYYYMMDD>_JHO_Poster_Web.png`. Fetch its URL as a blob and read it with `createImageBitmap`: width 1000, height
    about 1294, bytes a few hundred KB (the CDN may serve WebP). No `Display`, `4250`, `2448` or `3168` in the page. The

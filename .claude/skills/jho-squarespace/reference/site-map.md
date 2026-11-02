@@ -96,6 +96,12 @@ website/
   - website assets: in `website/<kind>/`.
 - **Still numbered, left for the owner:** logo (2), logo (3), logo (4), people (2), location (2).
 
+- **Event posters, Web files (2026-11-01):** each concert folder `concert/<YYYYMMDD>/` holds `<YYYYMMDD>_JHO_Poster_Web.png`
+  (width <= 1000; originals kept, never upscaled). Uploaded: 20230315 (540x720), 20230517 (540x720), 20230702 (612x791),
+  20231212, 20240313, 20240515, 20240707, 20241211, 20250319, 20250521, 20250706, 20251210, 20260318, 20260520, 20260705
+  (all 1000x1294). Switched to the Web file for assetUrl and body image block: 20250706, 20260705, 20260520, 20260318,
+  20251210, 20250521. Still pending: see `jho-squarespace-concert/historical/poster-audit.md`, Result.
+  An event's featured image cannot be set through the admin API (a PUT of `assetUrl` is ignored); use Event Settings.
 - **Event poster (2026-11-01):** the 20261209 event's featured image and its body image block use
   `concert/20261209/20261209_JHO_Poster_Web.png` (1000x1294, 344 KB file). The older `20261210_JHO_Concert_Poster_Display.png`
   files (4250x5500, served about 2500 px / 1.2 MB, and showing "December 10") stay in the folder but are not used. Rule for
