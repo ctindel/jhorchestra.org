@@ -79,33 +79,36 @@ No poster exists for any concert before 20231212 except the 2023 repo images abo
 | event-four-d2wwk-ea5hc-sh3gd | 20260925 | JHO_Poster_Mar_2026.png + body: JHO_Poster_Mar_2026.png 1545x2000 | (b) wrong, DRAFT duplicate | n/a | no | leave (draft, mis-dated duplicate; owner decision 2026-10-31) |
 | 20261209 | 20261209 | 20261209_JHO_Poster_Web.png + body: 20261209_JHO_Poster_Web.png 1000x1294 | (a) yes | n/a | no | keep (Web 1000x1294 file; no concert/20261209 Color poster) |
 
-## Result (2026-11-01, partial)
+## Result (final, 2026-11-02)
 
-Owner change of plan mid-run: correct posters for the other events exist in Google Drive, so step D (clearing the featured
-image of the 37 events) was NOT done; those events are untouched and still show JHO_Poster_May_2026.webp.
+The Summary and Table above are the 2026-11-01 audit baseline. This section is the final state.
 
-Backups: every published event JSON before any change, `squarespace-backup/20261101/events-before-posters/` (53 files, gitignored).
-Source images: the 11 own-poster Color files, downloaded from the library (served as WebP, 1545x2000; 20241211 2500x3235),
-resized locally with PIL (`python3 -I`, LANCZOS, PNG optimize).
+Final state: every published event except 20260520 has a correct poster, a program cover, or the placeholder. No published event uses `JHO_Poster_May_2026`; the only `assetUrl` that still contains it is draft `event-two-w7zrh-s4xbg-zj87b`, left alone. The other 2 drafts (`dvok-the-new-world`, `event-four-d2wwk-ea5hc-sh3gd`) are also left alone.
 
-- Web PNGs uploaded (15), each into `concert/<date>/` (4 new folders created: 20230315, 20230517, 20230702, 20250706):
-  4 from repo posters (20230315 540x720, 20230517 540x720, 20230702 612x791 not upscaled; 20250706 1000x1294),
-  20241211 (1000x1294, original 4250x5499 kept), and 10 for step C (20231212, 20240313, 20240515, 20240707, 20250319, 20250521, 20251210, 20260318, 20260520, 20260705).
-- Events switched (assetUrl + body image block), verified live (rendered `.image-block img` and `?format=json`, 1000x1294 WebP, 265-440 KB):
-  20250706 (new image block added below the jho-data block), 20260705, 20260520, 20260318, 20251210, 20250521.
-- NOT yet switched (Web file is uploaded and ready): 20250319, 20241211, 20240707, 20240515, 20240313, 20231212 (replace existing block),
-  and 20230702, 20230517, 20230315 (need a new image block like 20250706). The run stopped here (budget).
-- Method (the API cannot do it: a PUT of `assetUrl` is ignored and the block `imageId` is not derivable from the asset id):
-  Concerts panel > Past Events > row > Edit > click image block > pencil > REPLACE > Select from library > search `<date>_JHO_Poster_Web` > tile > ADD > Save > Exit;
-  then row "..." > Settings > REMOVE IMAGE > SEARCH FOR IMAGES > search > tile > ADD > SAVE. For a block-less event: "+" under the Code block > Image > Add an image > Select from library.
-- Anomaly 20150308 (programPdf is the 20150311 PDF): not checked in this run.
-- Placeholder run (2026-11-02): 9 events with no real poster anywhere (20140504, 20140706, 20150502, 20150705, 20160703,
-  20220703 still showed JHO_Poster_May_2026; 20170702, 20180701, 20181215 had an empty featured image, i.e. blank box on
-  Archives) now use `website/placeholder/JHO_Concert_Placeholder_Web.png` (1000x1294, generic, no date; made with the
-  jho-concert-poster toolchain, uploaded once into the new folder `website/placeholder`). Done by Event Settings > REMOVE
-  IMAGE (where present) > SEARCH FOR IMAGES > tile > ADD > SAVE. None of the 9 has a body image block, so only the
-  featured image changed. Backup: `squarespace-backup/20261102/placeholder-before/` (9 event JSONs).
-  Verified: API GET of all 9 shows the placeholder filename, originalSize 1000x1294. Archives (editor preview): 52 cards,
-  14 seasons, 9 placeholder images, 0 May 2026 images, 0 empty-src or missing-poster boxes. All 56 events scanned: the only
-  `assetUrl` still containing JHO_Poster_May_2026 is the draft `event-two-w7zrh-s4xbg-zj87b`; none has an empty `assetUrl`.
-- Library note: 20231212 folder holds two older Color PNGs plus the new Web file; nothing deleted.
+Breakdown of the 53 published events:
+
+- **28 events with a program cover** (set as `assetUrl`; no body image): 14 from 2012-2016 and 14 from 2017-2022. 20150308 reuses the 20150311 cover; that cover reads March 8, 2015, 5 PM, St. Joseph's, so it matches 20150308.
+- **15 events switched to their Web PNG** (`assetUrl` + body image block): 4 from repo posters (20230315, 20230517, 20230702, 20250706) and 11 with their own posters (20231212, 20240313, 20240515, 20240707, 20241211, 20250319, 20250521, 20251210, 20260318, 20260520, 20260705).
+- **9 events with the placeholder** (`website/placeholder/JHO_Concert_Placeholder_Web.png`): 20140504, 20140706, 20150502, 20150705, 20160703, 20170702, 20180701, 20181215, 20220703. None has a body image block.
+- **20261209**: its own Web poster, unchanged.
+
+Program covers render about 1300 px tall on event pages.
+
+Superseded plan: the earlier step D (clearing the featured image of the 37 events so they showed blank) was dropped because correct posters exist in Google Drive. Those events were handled per the groups above instead.
+
+Backups: every published event JSON before any change, `squarespace-backup/20261101/events-before-posters/` (53 files, gitignored). Placeholder run: `squarespace-backup/20261102/placeholder-before/` (9 event JSONs).
+
+Source images: the own-poster Color files, downloaded from the library (served as WebP, 1545x2000; 20241211 2500x3235), resized locally with PIL (`python3 -I`, LANCZOS, PNG optimize). Web PNG sizes: 20230315 540x720, 20230517 540x720, 20230702 612x791 (not upscaled), 20250706 1000x1294, 20241211 1000x1294 (original 4250x5499 kept), and the rest 1000x1294.
+
+Web uploads (15), each into `concert/<date>/` (4 new folders created: 20230315, 20230517, 20230702, 20250706).
+
+Verification of the first six switches (20250706, 20260705, 20260520, 20260318, 20251210, 20250521): rendered `.image-block img` and `?format=json`, 1000x1294 WebP, 265-440 KB. The other nine switches (20230315, 20230517, 20230702, 20231212, 20240313, 20240515, 20240707, 20241211, 20250319) are not verified line by line in this doc (see the final-state scan above for what was checked).
+
+Method (the API cannot do it: a PUT of `assetUrl` is ignored and the block `imageId` is not derivable from the asset id):
+Concerts panel > Past Events > row > Edit > click image block > pencil > REPLACE > Select from library > search `<date>_JHO_Poster_Web` > tile > ADD > Save > Exit;
+then row "..." > Settings > REMOVE IMAGE > SEARCH FOR IMAGES > search > tile > ADD > SAVE. For a block-less event: "+" under the Code block > Image > Add an image > Select from library.
+
+Placeholder run (2026-11-02): the 9 events above had no real poster anywhere. 20140504, 20140706, 20150502, 20150705, 20160703, 20220703 still showed JHO_Poster_May_2026; 20170702, 20180701, 20181215 had an empty featured image (blank box on Archives). Placeholder made with the jho-concert-poster toolchain (generic, no date), uploaded once into the new folder `website/placeholder`. Done by Event Settings > REMOVE IMAGE (where present) > SEARCH FOR IMAGES > tile > ADD > SAVE.
+Verified: API GET of all 9 shows the placeholder filename, originalSize 1000x1294. Archives (editor preview): 52 cards, 14 seasons, 9 placeholder images, 0 May 2026 images, 0 empty-src or missing-poster boxes. All 56 events scanned: the only `assetUrl` still containing JHO_Poster_May_2026 is the draft `event-two-w7zrh-s4xbg-zj87b`; none has an empty `assetUrl`.
+
+Library note: 20231212 folder holds two older Color PNGs plus the new Web file; nothing deleted.
