@@ -24,7 +24,14 @@ Use `/config/pages/custom-css`.
 ## Pages
 
 - **Main navigation:** About, Join, Media, Schedule, Archives, Contact.
-- **Not Linked:** Donate, Concerts (Events collection, `/concerts`), Home, concert (blog, empty), Shop (empty).
+- **Not Linked:** Donate, Concerts (Events collection, `/concerts`), Home, concert (blog, **disabled** 2026-11-02), Shop (**disabled** 2026-11-02).
+- **Blog and Shop disabled (2026-11-02, owner: "we don't need a blog or the shop"):** the blog (Pages panel name "concert", slug
+  `/concertdetails`, 3 placeholder 2019 posts) and the Shop (`/shop`, 6 demo products) have Enable Page turned OFF. Not deleted.
+  Anonymous requests return 404 (curl, cache-bypassed); a logged-in admin session still gets 200 for both, so verify with curl, not
+  the admin tab. To re-enable: Pages panel, hover the page, gear icon, General, turn **Enable Page** on, Save. The owner will delete
+  them later if desired (never delete without being asked). Quirk: saving the Store Settings dialog showed "Couldn't update
+  collection, HTTP 400", but the Enable Page toggle had persisted (reopened dialog showed it off, /shop 404 anonymously).
+  `sitemap.xml` still listed the 4 `/concertdetails` and 7 `/shop` URLs right after the change (lag; recheck, see Verify notes).
 - **Deleted Pages** exists. Do not restore or purge from it without asking.
 
 Public routes used by the backup and the verification steps: `/`, `/about`, `/join`, `/media`, `/schedule`,
@@ -61,6 +68,17 @@ Section toolbar, at the right: Edit Section, View Layouts, **Remove** (deletes t
   The owner chose the 2-3-2-3-2 widths. Five equal tiles do not fit a 12-column grid.
 - Button "Upcoming Concert" text contains a real U+00A0 (see `ui-recipes.md`).
 - The "About the Orchestra" button was removed on 2026-10-31 (the About page is in the menu).
+
+## Home page sections (2026-11-02)
+
+Top to bottom: hero + five tiles; "A Community Orchestra Rooted in Queens"; Schedule / Upcoming Concert (`data-jho="upcoming"`);
+Media & Performances; footer. Removed 2026-11-02 at the owner's request, both whole sections via the section toolbar Remove:
+- "2025-2026 SEASON HIGHLIGHTS" (section id `6a76b971eb7a4f7fe124b9d9`, a summary list of the blog posts, the only Home link to
+  `/concertdetails`; Home now has zero `concertdetails` text).
+- "Join the JHO Mailing List" (section id `6a76e75adf92b25c73a528d2`, a Mailchimp-style email form; the owner has no mailing list).
+  Sections have no hide option (Edit Section offers only Design, Background, Colors), so Remove was the only way.
+HTML of both sections, and pre-change page HTML/JSON, are in `squarespace-backup/20261102/pre-season-highlights/`. To restore, re-add a
+section and rebuild from that HTML (no import exists). Desktop and mobile checked: no gap after Media, footer follows directly.
 - **Mobile (VERIFIED 2026-10-31):** Fluid Engine cannot place a block narrower than 2 of the 8 mobile columns, so five
   tiles wrapped and shrank the photo. A `@media (max-width: 767px)` block at the end of Custom CSS pins the photo and the
   five tiles with `!important` longhand `grid-row-start/end` and `grid-column-start/end` on each `.fe-block-<id>`.
@@ -132,5 +150,9 @@ navigation (it is under Not Linked), no page links to it. Sources of the link: t
   regenerated on its own: 73 URLs, including `/concerts` and 53 `/concerts/<slug>` event pages (plus 4 `/concertdetails`, 7 `/shop`, and
   the 9 top-level pages). New events are added automatically; there is no manual sitemap step (lag not measured; see the concert skill, Verify 5a).
   "Back to All Events" links to `/concerts`, which is now indexable.
+- **Feed pagination (checked 2026-11-02):** `/concerts?format=json` returns 1 upcoming + 30 past = 31 items per page
+  (`pagination.pageSize` 30, `nextPage` true, `nextPageOffset`). Following `/concerts?format=json&offset=<nextPageOffset>` gives 22
+  more: 53 unique events, equal to the 53 `/concerts/<slug>` sitemap URLs. It is only the page limit, not a problem; the footer
+  script already follows `nextPageOffset`.
 - **Must stay working:** `/concerts?format=json` (the footer script's feed: 1 upcoming, 30 past) and event pages
   `/concerts/<YYYYMMDD>`. The collection cannot be deleted and "Enable Page" must stay on, or the feed and event URLs break.
