@@ -119,7 +119,7 @@ Scope: all 56 events (53 published, 3 drafts), read from the admin API (all page
 
 Checked for every event: title, start/end (end = start + 60 min), `publishOn`, venue and pin, season (computed from the New York date), `jho-data`, featured image filename date, body image vs featured image, and image load (`naturalWidth` > 0 for all 56). A contact sheet of 55 of the 56 images was viewed (20120313 was loaded but not viewed; no image is blank).
 
-Result: 52 of 53 published events are clean. Every program cover and poster shows the event's own date, and venues match the sheet and the program PDFs.
+Result: 52 of 53 published events were clean; the 53rd (20150308, "(Copy)" title) is fixed below. Every program cover and poster shows the event's own date, and venues match the sheet and the program PDFs.
 - Featured image: 15 posters, 28 program covers, 9 placeholders, plus 20261209 (own Web poster). No `JHO_Poster_May_2026` outside 20260520's own file and the draft below; no empty image.
 - Season and `jho-data` are consistent on all 53 published events. All published past events have `publishOn` = `startDate`. Exception: upcoming 20261209 has `publishOn` != `startDate` (no effect on Archives paging; left as is).
 - Cosmetic only: 20231212 and 20240313 use "St. Mark’s Church" (curly apostrophe) as the location title; the other St. Mark's events use "St. Mark's Episcopal Church". Left as is.
