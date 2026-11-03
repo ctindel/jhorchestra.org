@@ -116,13 +116,19 @@ Mechanics are in `ui-recipes.md`.
 
 ## The /concerts collection page (2026-11-01)
 
-`/concerts` is the Events collection. It renders a full list of events (31 items) and was reachable by URL only: not in any
+`/concerts` is the Events collection. It renders a full list of events (31 items) and was reachable by URL only (and, until 2026-11-02, hidden from search): not in any
 navigation (it is under Not Linked), no page links to it. Sources of the link: the sitemap.xml `<loc>`, and the
 "Back to All Events" link on every event page (`/concerts/<YYYYMMDD>`, template-level, not editable per event).
 - **A URL mapping `/concerts -> /schedule 301` does nothing** (tested; Squarespace applies mappings only when no real page
   exists, and the collection is a real page). It was saved, verified a no-op, and removed; URL Mappings is empty again
   (`/config/settings/developer-tools/url-mappings`).
-- **Applied:** collection page Settings > SEO > "Hide Page from Search Results" (adds `<meta name="ROBOTS" content="NOINDEX">`
-  to `/concerts`; event pages also carry NOINDEX).
+- **Search visibility (2026-11-02, owner decision "we definitely want the entire site indexed"):** the collection's
+  Settings > SEO > "Hide Page from Search Results" was turned OFF (it had been ON since 2026-11-01). That one setting also
+  put `<meta name="ROBOTS" content="NOINDEX">` on every event page: events have no per-event hide flag (the admin API item
+  has no SEO field). Now no page has a robots meta or X-Robots-Tag, and "Block Search Engine Crawlers" (Settings > Website >
+  Crawlers) is off. Do not turn "Hide Page from Search Results" back on. The earlier hide is superseded.
+  `sitemap.xml` itself is always served with `X-Robots-Tag: noindex` by Squarespace (normal, not a page block). Right after
+  the change the sitemap still listed no `/concerts` or event URLs; check again later (it regenerates on Squarespace's schedule).
+  "Back to All Events" links to `/concerts`, which is now indexable.
 - **Must stay working:** `/concerts?format=json` (the footer script's feed: 1 upcoming, 30 past) and event pages
   `/concerts/<YYYYMMDD>`. The collection cannot be deleted and "Enable Page" must stay on, or the feed and event URLs break.
