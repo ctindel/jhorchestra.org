@@ -90,6 +90,9 @@ Per-event links (program PDF, recording, podcast, tickets) go in a Code block in
 - `season` is always `YYYY–YYYY` (four-digit years, EN DASH), for example `2017–2018`. Never `2017–18`.
 - The source is `jho-data/<YYYYMMDD>.json` (see `jho-data/README.md`).
 - **Applied:** 20231212, 20240313, 20240515, 20241211, 20250319, 20260520. The other files are stored, not applied.
+- **Any other link or program notes: data only, no footer edit.** Add `"links":[{"label":"Interview","url":"https://..."}]` and/or
+  `"programNotes":"short text"` (or `{"label","url"}`) to the event's `jho-data`. URLs must be `http(s)://` or site-relative.
+  They show on Archives and Schedule cards only (not event pages, not the Home card). Tests: `node --test footer-extras.test.mjs`.
 - To change an applied block, remove it (ui-recipes, "Remove a block") and add the new one.
 - Verify the block (section 6, item 2).
 
@@ -146,7 +149,7 @@ Check in this order. Report each item as verified or not verified.
 ## 7. Post-concert updates
 
 Use the same flow on the existing event. Put the links in the event's `jho-data` file and apply it (section 5):
-`programPdf` (section 3 for the upload), `recordingYouTube`, `podcastYouTube`, `podcastSpotify`, `tickets`.
+`programPdf` (section 3 for the upload), `recordingYouTube`, `podcastYouTube`, `podcastSpotify`, `tickets`, or the generic `links` / `programNotes` (section 5).
 Then verify (section 6).
 
 ## Historical events

@@ -53,7 +53,16 @@ See `ui-recipes.md` (Event Settings, Location recipe). Status values: Draft, Nee
 | `podcastYouTube` | "Pre-concert Podcast" button (label changed from "YouTube" on 2026-11-02; the YouTube link is the pre-concert podcast video, not a recording) |
 | `season`, `venue` | Grouping, and card venue text (else the event's location title). `season` is **always** `YYYY–YYYY` (EN DASH U+2013), see below |
 | `program`, `conductor`, `soloists` | Read and stored. Not rendered |
+| `links` | Optional array of `{"label":"...","url":"..."}`. Each becomes an extra button after the existing ones on Archives cards and Schedule cards (not the Home upcoming card, which is one big link). **Data only: a new link type (interview, article, photos...) never needs a footer edit.** Added 2026-11-02 |
+| `programNotes` | Optional. A string (up to 600 chars, rendered as a short paragraph above the buttons on Archives and Schedule cards) or `{"label":"...","url":"..."}` (a button, label defaults to "Program Notes", shown before `links`) |
 | `mapUrl` | **Unused.** Present in the 20261209 block (added 2026-11-01). The owner chose no map-link script, so nothing reads it |
+
+- **`links` / `programNotes` rules:** URLs must be `http(s)://` or site-relative (`/...`). Anything else (`javascript:`, `data:`) is
+  silently dropped. Labels and notes are plain text (tags stripped, HTML escaped), label max 60 chars. Cards only: the footer script
+  returns early on pages with no `[data-jho]` mount, so event pages (`/concerts/<slug>`) do not render these; put such content in the
+  event body itself. Example:
+  `{"season":"2026–2027","programNotes":"Short note about the program.","links":[{"label":"Interview","url":"https://example.org/interview"},{"label":"Photos","url":"/photos"}]}`
+  Code and tests: `jho-squarespace-concert/footer-extras.js`, `footer-extras.test.mjs` (run `node --test` there).
 
 - **Applied** to 20231212, 20240313, 20240515, 20241211, 20250319 and 20260520. The other files in `jho-data/`
   are stored but not applied.

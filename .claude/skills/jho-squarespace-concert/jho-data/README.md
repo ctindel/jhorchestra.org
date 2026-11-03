@@ -6,6 +6,8 @@ Labels: `recordingYouTube` is the "Recording" button; `podcastYouTube` is the "P
 
 The footer renders buttons from `tickets`, `recordingYouTube`, `programPdf`, `podcastSpotify` and `podcastYouTube`. `season` and `venue` affect grouping and card text. `program`, `conductor` and `soloists` are stored, not rendered.
 
+Generic extras (added 2026-11-02, data only, no footer edit per event): `links` is an array of `{"label","url"}` rendered as extra buttons after the existing ones on Archives and Schedule cards; `programNotes` is a short string (paragraph on the card) or `{"label","url"}` (a "Program Notes" button). URLs must be `http(s)://` or site-relative. Example: `{"season":"2026–2027","programNotes":"Short note.","links":[{"label":"Interview","url":"https://example.org/i"}]}`. Checked by `../footer-extras.test.mjs` (also validates every file here).
+
 ## Placement and status (VERIFIED 2026-10-31)
 
 Each file goes in its event body as one `<script class="jho-data" type="application/json">` line, in a Code block above the poster. Steps: `jho-squarespace/reference/ui-recipes.md`, "Add the jho-data block to an event".
