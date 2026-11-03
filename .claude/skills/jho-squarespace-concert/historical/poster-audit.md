@@ -112,3 +112,25 @@ Placeholder run (2026-11-02): the 9 events above had no real poster anywhere. 20
 Verified: API GET of all 9 shows the placeholder filename, originalSize 1000x1294. Archives (editor preview): 52 cards, 14 seasons, 9 placeholder images, 0 May 2026 images, 0 empty-src or missing-poster boxes. All 56 events scanned: the only `assetUrl` still containing JHO_Poster_May_2026 is the draft `event-two-w7zrh-s4xbg-zj87b`; none has an empty `assetUrl`.
 
 Library note: 20231212 folder holds two older Color PNGs plus the new Web file; nothing deleted.
+
+## Final audit 2026-11-02
+
+Scope: all 56 events (53 published, 3 drafts), read from the admin API (all pages) and `/concerts/<slug>?format=json`. Admin session: Chrome "Browser 1", already signed in to the JHO admin (the account email was not displayed by the admin UI, so `chad.tindel@jhorchestra.org` is not independently confirmed).
+
+Checked for every event: title, start/end (end = start + 60 min), `publishOn`, venue and pin, season (computed from the New York date), `jho-data`, featured image filename date, body image vs featured image, and image load (`naturalWidth` > 0 for all 56). A contact sheet of 55 of the 56 images was viewed (20120313 was loaded but not viewed; no image is blank).
+
+Result: 52 of 53 published events are clean. Every program cover and poster shows the event's own date, and venues match the sheet and the program PDFs.
+- Featured image: 15 posters, 28 program covers, 9 placeholders, plus 20261209 (own Web poster). No `JHO_Poster_May_2026` outside 20260520's own file and the draft below; no empty image.
+- Season and `jho-data` are consistent on all 53 published events. All published past events have `publishOn` = `startDate`. Exception: upcoming 20261209 has `publishOn` != `startDate` (no effect on Archives paging; left as is).
+- Cosmetic only: 20231212 and 20240313 use "St. Mark’s Church" (curly apostrophe) as the location title; the other St. Mark's events use "St. Mark's Episcopal Church". Left as is.
+- Queensborough pins (20140504, 20150502) left as is, per owner.
+
+20150308 is NOT a duplicate. The 2015 program (20150311_JHO_Program.pdf) lists two performances of the same program: March 8, 2015 5:00 PM at St. Joseph's RC Church (43-19 30th Avenue, Astoria) and March 11, 2015 7:30 PM at Community United Methodist Church; both are in its 2014-2015 concert list and the Acknowledgments thank both churches. Fix applied: title changed from "Jackson Heights Orchestra — Spring Concert (Copy)" to "Jackson Heights Orchestra — Spring Concert" (admin API PUT; only `title` and `updatedOn` changed). Start 5:00 PM, venue, pin, cover and `programPdf` (the shared 2015 program, no separate PDF exists) were already right.
+
+Duplicates (all 3 are drafts, not deleted). Each is a copy of a published concert that is present and correct (date, 1-hour times, venue and pin, own poster loads at 1000x1294):
+- `event-four-d2wwk-ea5hc-sh3gd` (March 18, 2026, Our Lady Queen of Martyrs) duplicates 20260318.
+- `dvok-the-new-world` (July 5, 2026, Travers Park) duplicates 20260705.
+- `event-two-w7zrh-s4xbg-zj87b` (May 20, 2026, Trinity Lutheran) duplicates 20260520.
+Their full JSON is saved in `squarespace-backup/20261102/deleted-events/` (gitignored). Deletion was NOT performed: it would be a permanent delete, which this agent does not do. They stay Draft (not on any public list) and can be deleted from Event Settings > Delete. Note that `dvok-the-new-world` has a mis-dated start (2026-08-29, 145-hour length), so it is not a clean copy, but its body text (Sunday, July 5, 2026, Travers Park) and the 20260705 event are the same concert.
+
+Verified after the changes (hidden iframes of the admin tab): Archives shows 52 cards (= 52 published past events), 14 seasons (2011-2012 to 2025-2026, no 2020-2021), 52 images, 0 broken, 0 `JHO_Poster_May_2026`, 0 "(Copy)"; Schedule shows only 20261209.
