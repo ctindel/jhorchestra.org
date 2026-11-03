@@ -118,6 +118,12 @@ Check in this order. Report each item as verified or not verified.
 4. Schedule (`/schedule`) and Home (`/`), in the preview: the concert shows in `data-jho="schedule"`, and in
    `data-jho="upcoming"` on Home if it is among the next three.
 5. For a Draft: the event is **absent** from the public lists and **present** in the admin.
+5a. Sitemap (found 2026-11-02): there is no per-event sitemap step; Squarespace adds every published event to
+   `sitemap.xml` by itself, as long as the `/concerts` collection's SEO "Hide Page from Search Results" stays OFF. After
+   publishing, from an admin-origin tab fetch `/sitemap.xml` with `{cache:'no-store', credentials:'omit'}` and confirm
+   `/concerts/<YYYYMMDD>` is listed (a Draft must not be). Squarespace regenerates the sitemap on its own schedule, so a new
+   event may lag; retry a few times over several minutes and, if still missing after a day, report it as not verified
+   instead of editing anything. Submitting `sitemap.xml` in Google Search Console is the owner's action.
 6. **Season check.** Every published event needs a `jho-data` block with a `season` (the footer's fallback label is
    two-digit, `2025–26`, and would split the Archives group). Years are always four digits.
    - `season` must match `^\d{4}–\d{4}$` (EN DASH U+2013), end = start + 1, and equal the season computed from the

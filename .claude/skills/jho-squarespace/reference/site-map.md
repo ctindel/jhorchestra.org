@@ -128,7 +128,9 @@ navigation (it is under Not Linked), no page links to it. Sources of the link: t
   has no SEO field). Now no page has a robots meta or X-Robots-Tag, and "Block Search Engine Crawlers" (Settings > Website >
   Crawlers) is off. Do not turn "Hide Page from Search Results" back on. The earlier hide is superseded.
   `sitemap.xml` itself is always served with `X-Robots-Tag: noindex` by Squarespace (normal, not a page block). Right after
-  the change the sitemap still listed no `/concerts` or event URLs; check again later (it regenerates on Squarespace's schedule).
+  the change the sitemap still listed no `/concerts` or event URLs, but by the recheck on 2026-11-02 (no edit made) it had
+  regenerated on its own: 73 URLs, including `/concerts` and 53 `/concerts/<slug>` event pages (plus 4 `/concertdetails`, 7 `/shop`, and
+  the 9 top-level pages). New events are added automatically; there is no manual sitemap step (lag not measured; see the concert skill, Verify 5a).
   "Back to All Events" links to `/concerts`, which is now indexable.
 - **Must stay working:** `/concerts?format=json` (the footer script's feed: 1 upcoming, 30 past) and event pages
   `/concerts/<YYYYMMDD>`. The collection cannot be deleted and "Enable Page" must stay on, or the feed and event URLs break.
