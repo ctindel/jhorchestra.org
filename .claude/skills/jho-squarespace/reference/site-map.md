@@ -94,6 +94,7 @@ section and rebuild from that HTML (no import exists). Desktop and mobile checke
 - **Contact page:** three full-width cards: General Inquiries (info@jhorchestra.org), Auditions & Membership
   (no email since 2026-11-01: text "...please visit our Join page." with "Join page" linked to `/join`, per owner),
   Stay Connected with social icons. **No contact form** (owner decision).
+- **Mailing List card (2026-11-02, owner request):** a fourth card, "MAILING LIST", below Stay Connected (duplicated from the Stay Connected blocks; desktop rows 24-30, mobile layout reordered separately so it follows Stay Connected). Body links "JHBG Contact page" to `https://www.jhbg.org/contact` (new tab). The "We're Here for You" group was moved down 6 rows (section extended). Fluid Engine notes: key moves need ~1 s between presses, section height drag handle works in steps of under 100 px, and the mobile layout is separate (check it after any desktop move).
 - **Join page:** the hero "Contact Us" button links to `/contact`.
 
 ## Asset Library
