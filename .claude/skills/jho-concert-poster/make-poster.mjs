@@ -5,13 +5,15 @@
  *
  * CLI:
  *   node make-poster.mjs --data <concert.json> [--style color|print|bw[,..]] [--out <dir>] [--scale 3] [--allow-past]
- *   --out replaces the whole destination folder; without it the folder is pr/<YYYYMMDD>_Concert/.
+ *   --out sets the folder (default pr/<YYYYMMDD>_Concert/). A run creates or overwrites only the files it writes;
+ *   other files in the folder are left alone, so the English and Spanish posters can share one folder.
  *   Every color (Online) poster also writes <Variant>_Web.png, WEB_WIDTH px wide, for the website's event page.
  *   node make-poster.mjs --check-baseline      # design-system templates: every May 2026 snippet occurs exactly once;
  *                                              # skill templates: Dec 2026 fill must be complete
  *
  * Template choice (from people.length): 1 = Solo, 2 = Duo, 3 = Trio.
- * Style: color = Online (web/social), print = Print-Color, bw = Print-BW.
+ * Style: color = Online (English), es = Online (Spanish, the concert's es block), print = Print-Color, bw = Print-BW (English).
+ * The default run writes color, es and bw (the Web PNG is English color only).
  * Routing: a variant/style listed in skill-templates.mjs SKILL_TEMPLATES (today Solo, Duo and Trio
  * in color) uses the skill-owned template; every other pair uses the design-system template.
  *
@@ -31,7 +33,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
-import { skillTemplateFor, fillSkillTemplate, loadSkillSource, SKILL_TEMPLATES, esc, photoSrc } from './skill-templates.mjs';
+import { skillTemplateFor, fillSkillTemplate, loadSkillSource, SKILL_TEMPLATES, esc, photoSrc, esProblems, spanishView, englishAddressLine } from './skill-templates.mjs';
 
 // esc lives in skill-templates.mjs (one implementation). Re-exported because jho-instagram imports it from here.
 export { esc };
@@ -42,17 +44,22 @@ const DS_ROOT = path.join(REPO, 'design-system');
 
 const VARIANTS = { 1: 'Solo', 2: 'Duo', 3: 'Trio' };
 /** One run writes these unless --style says otherwise: the online poster and the pure-black print poster. */
-export const DEFAULT_STYLES = ['color', 'bw'];
+export const DEFAULT_STYLES = ['color', 'es', 'bw'];
 /**
  * Width in px of the website PNG (<Variant>_Web.png, color only). Its height is 1294 px, the 8.5 x 11 ratio.
  * It is the same sheet rendered at a smaller device scale (WEB_WIDTH / 816), so its text is rasterised at
  * that size, not resampled from the 2448 px PNG.
  */
 export const WEB_WIDTH = 1000;
+/**
+ * Styles. color is the English Online poster; es is the Spanish Online poster (same layout, Spanish copy from the
+ * concert's es block, suffix _ES). es uses the color templates. print and bw are English only.
+ */
 const STYLES = {
-  color: { finish: 'online', label: 'Online', dataFinish: 'online' },
-  print: { finish: 'print-color', label: 'Print-Color', dataFinish: 'print-color' },
-  bw: { finish: 'print-bw', label: 'Print-BW', dataFinish: 'print-bw' },
+  color: { finish: 'online', label: 'Online', dataFinish: 'online', lang: 'en', templateStyle: 'color' },
+  es: { finish: 'online', label: 'Online', dataFinish: 'online', lang: 'es', templateStyle: 'color', suffix: '_ES' },
+  print: { finish: 'print-color', label: 'Print-Color', dataFinish: 'print-color', lang: 'en' },
+  bw: { finish: 'print-bw', label: 'Print-BW', dataFinish: 'print-bw', lang: 'en' },
 };
 /** Template folder under design-system/templates per variant and style. */
 const FOLDERS = {
@@ -76,7 +83,6 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
 const TIME_RE = /^(1[0-2]|0?[1-9]):[0-5]\d (AM|PM)$/;
 const DOORS_RE = /^Doors (1[0-2]|0?[1-9]):[0-5]\d (AM|PM)$/;
-const DOORS_ES_RE = /^Puertas (1[0-2]|0?[1-9]):[0-5]\d (AM|PM)$/;
 
 /**
  * Today as YYYY-MM-DD in New York, where the poster's venue is. The machine's own zone is not
@@ -218,9 +224,11 @@ export async function checkPhotoPath(photo, root = DS_ROOT) {
  * Validate concert data. Returns the concert with dayname/date derived from iso when
  * they are absent. Throws one error listing every problem.
  * @param {any} c
- * @param {{today?: string, allowPast?: boolean}} [opts] today defaults to the local date
+ * @param {{today?: string, allowPast?: boolean, lang?: 'en' | 'es'}} [opts] today defaults to the local date;
+ *        lang 'es' also needs the es block and returns the Spanish view (see spanishView)
+ * @returns {Promise<object>} the print-ready concert: dayname, date, addressLine, and for es the Spanish text
  */
-export async function validateConcert(c, { today = todayInNewYork(), allowPast = false } = {}) {
+export async function validateConcert(c, { today = todayInNewYork(), allowPast = false, lang = 'en' } = {}) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('invalid concert data:\n  - concert must be a JSON object');
   const problems = [];
   for (const k of ['title', 'blurb', 'time', 'doors', 'venue', 'address', 'iso']) {
@@ -229,13 +237,14 @@ export async function validateConcert(c, { today = todayInNewYork(), allowPast =
   for (const k of ['dayname', 'date']) {
     if (c[k] !== undefined && (typeof c[k] !== 'string' || !c[k].trim())) problems.push(`"${k}", if given, must be a non-empty string`);
   }
-  if (c.lang !== undefined && c.lang !== 'en' && c.lang !== 'es') problems.push(`"lang", if given, must be "en" or "es", got ${JSON.stringify(c.lang)}`);
   if (typeof c.time === 'string' && c.time.trim() && !TIME_RE.test(c.time)) {
     problems.push(`"time" must look like "7:30 PM", got "${c.time}"`);
   }
-  const es = c.lang === 'es';
-  if (typeof c.doors === 'string' && c.doors.trim() && !(es ? DOORS_ES_RE : DOORS_RE).test(c.doors)) {
-    problems.push(`"doors" must look like "${es ? 'Puertas' : 'Doors'} 7:00 PM", got "${c.doors}"`);
+  if (typeof c.doors === 'string' && c.doors.trim() && !DOORS_RE.test(c.doors)) {
+    problems.push(`"doors" must look like "Doors 7:00 PM", got "${c.doors}"`);
+  }
+  if (typeof c.parking !== 'boolean') {
+    problems.push('"parking" must be true or false. Ask the user whether there is parking at the venue (it is printed on the poster); never assume it');
   }
 
   const nPeople = Array.isArray(c.people) ? c.people.length : 0;
@@ -286,12 +295,16 @@ export async function validateConcert(c, { today = todayInNewYork(), allowPast =
     }
   }
 
+  if (lang === 'es') problems.push(...esProblems(c));
   if (problems.length) throw new Error('invalid concert data:\n  - ' + problems.join('\n  - '));
-  return {
+  const out = {
     ...c,
     dayname: c.dayname ?? derived.weekday,
     date: c.date ?? `${derived.month} ${derived.day}`,
+    lang: 'en',
+    addressLine: englishAddressLine(c),
   };
+  return lang === 'es' ? spanishView(out) : out;
 }
 
 const ROSTER_FILE = path.join(SKILL_DIR, 'roster.json');
@@ -462,7 +475,7 @@ async function templateFile(variant, style) {
 /** The May 2026 concert as it is hard-coded in the templates (the fill baseline). */
 async function baselineConcert(n) {
   const base = JSON.parse(await readFile(path.join(SKILL_DIR, 'concert.2026-05-20.json'), 'utf8'));
-  return { ...base, people: base.people.slice(0, n) };
+  return { ...base, address: englishAddressLine(base), people: base.people.slice(0, n) };
 }
 
 /**
@@ -473,23 +486,21 @@ async function baselineConcert(n) {
  * @returns {Promise<{html: string, variant: string, style: string, pagePath: string, concert: object}>}
  */
 export async function buildPoster(concert, style, opts = {}) {
-  if (!STYLES[style]) throw new Error(`--style must be one of ${Object.keys(STYLES).join(', ')}`);
+  if (!Object.hasOwn(STYLES, style)) throw new Error(`--style must be one of ${Object.keys(STYLES).join(', ')}`);
   const resolved = await resolvePeople(concert, opts.roster ?? await loadRoster());
-  const c = await validateConcert(resolved, opts);
+  const c = await validateConcert(resolved, { ...opts, lang: STYLES[style].lang });
   const variant = VARIANTS[c.people.length];
-  // Only the Duo online poster has Spanish copy (date and ticketing). Anything else would print a mix of languages.
-  if (c.lang === 'es' && !(variant === 'Duo' && style === 'color')) {
-    throw new Error(`lang "es" is only set up for the Duo online (color) poster, not ${variant} ${style}`);
-  }
-  const skill = skillTemplateFor(variant, style);
+  const tstyle = STYLES[style].templateStyle ?? style;
+  const skill = skillTemplateFor(variant, tstyle);
   if (skill) {
     const src = await loadSkillSource(skill);
     return { html: fillSkillTemplate(src, c, { variant }), variant, style, pagePath: skill.pagePath, concert: c };
   }
+  // Design-system templates are English only (print and bw): the printed address line is the English one.
   const t = await templateFile(variant, style);
   const src = await readFile(t.abs, 'utf8');
   const baseline = await baselineConcert(c.people.length);
-  const html = applyFill(src, replacementsFor(baseline, c, src));
+  const html = applyFill(src, replacementsFor(baseline, { ...c, address: c.addressLine }, src));
   return { html: style === 'bw' ? hardBlackBw(html) : html, variant, style, pagePath: t.rel, concert: c };
 }
 
@@ -645,7 +656,7 @@ export async function writePoster(concert, style, { outDir, scale = 3, allowPast
   // Spanish output gets an _ES suffix so it cannot be mistaken for the English poster in the same folder.
   const suffix = c.lang === 'es' ? '_ES' : '';
   const base = `JHO_${c.iso}_Poster-${variant}_${STYLES[style].label}${suffix}`;
-  const skill = !!skillTemplateFor(variant, style);
+  const skill = !!skillTemplateFor(variant, STYLES[style].templateStyle ?? style);
   const assertions = async (page) => {
     const got = await page.evaluate(() => document.querySelector('.jho-desk')?.dataset.finish);
     const want = STYLES[style].dataFinish;
@@ -700,7 +711,7 @@ export async function checkBaseline() {
   const results = [];
   for (const variant of Object.keys(FOLDERS)) {
     for (const style of Object.keys(STYLES)) {
-      if (skillTemplateFor(variant, style)) continue;
+      if (skillTemplateFor(variant, STYLES[style].templateStyle ?? style)) continue;
       const n = Object.keys(VARIANTS).find((k) => VARIANTS[k] === variant);
       const baseline = await baselineConcert(Number(n));
       const t = await templateFile(variant, style);
@@ -741,7 +752,14 @@ export async function checkSkillTemplates() {
     const missing = want.filter((s) => !html.includes(s));
     if (missing.length) throw new Error(`skill template ${t.pagePath} lost fixture text: ${missing.join(' | ')}`);
     if (html.includes('December 10')) throw new Error(`skill template ${t.pagePath} shows December 10`);
-    results.push({ template: t.pagePath, fill: 'ok' });
+    // The Spanish view of the same concert: every fixed label and the ES text must be filled, with no English copy left.
+    const es = await validateConcert(await resolvePeople(skillFixture(fixture, variant), roster), { allowPast: true, lang: 'es' });
+    const esHtml = fillSkillTemplate(src, es, { variant });
+    const esWant = ['Puertas 7:00 PM', 'Entrada Gratuita', esc('Donación Sugerida de $20'), `${esc('Miércoles')} &middot; 9 de diciembre`, `>${esc('Director Artístico')}</span>`, 'Presenta</div>'];
+    const esMissing = esWant.filter((x) => !esHtml.includes(x));
+    if (esMissing.length) throw new Error(`skill template ${t.pagePath} (es) lost fixture text: ${esMissing.join(' | ')}`);
+    if (esHtml.includes('Free Admission') || esHtml.includes('December')) throw new Error(`skill template ${t.pagePath} (es) shows English copy`);
+    results.push({ template: t.pagePath, fill: 'ok', es: 'ok' });
   }
   return results;
 }
@@ -827,6 +845,22 @@ function parseArgs(argv) {
   return args;
 }
 
+/**
+ * An English-only run can leave a Spanish poster from an earlier version of the concert JSON in the folder (the
+ * English run does not touch the _ES files). Warn on stderr when one is older than the data file.
+ */
+async function warnStaleSpanish(a, concert, styles) {
+  if (styles.includes('es') || a.data === undefined) return;
+  const dir = await resolveOutDir(a.out ?? concertOutDir(concert.iso));
+  const names = await readdir(dir).catch(() => []);
+  const dataTime = (await stat(path.resolve(a.data))).mtimeMs;
+  for (const name of names.filter((n) => n.endsWith('_Online_ES.png'))) {
+    if ((await stat(path.join(dir, name))).mtimeMs < dataTime) {
+      process.stderr.write(`warning: ${name} is older than ${path.basename(a.data)}. Run the default run (all styles) to regenerate the Spanish poster.\n`);
+    }
+  }
+}
+
 async function cli(argv) {
   const a = parseArgs(argv);
   if (a.checkBaseline) {
@@ -837,6 +871,10 @@ async function cli(argv) {
   const scale = a.scale === undefined ? 3 : parseScale(a.scale);
   const concert = JSON.parse(await readFile(path.resolve(a.data), 'utf8'));
   const styles = a.style === undefined ? DEFAULT_STYLES : a.style.split(',');
+  // Every requested style is filled and validated before the first file is written (nothing is rendered yet), so a
+  // bad or missing es block, or an unknown style, fails with nothing written and the English files are not left behind.
+  for (const style of styles) await buildPoster(concert, style, { allowPast: !!a.allowPast });
+  await warnStaleSpanish(a, concert, styles);
   const outs = [];
   for (const style of styles) outs.push(await writePoster(concert, style, { outDir: a.out, scale, allowPast: !!a.allowPast }));
   console.log(JSON.stringify(a.style !== undefined && styles.length === 1 ? outs[0] : { posters: outs }, null, 2));

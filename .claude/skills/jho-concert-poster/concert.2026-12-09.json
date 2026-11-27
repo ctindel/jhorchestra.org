@@ -7,7 +7,20 @@
   "time": "7:30 PM",
   "doors": "Doors 7:00 PM",
   "venue": "Blessed Sacrament Church",
-  "address": "34-43 93rd St, Jackson Heights (parking available)",
+  "address": "34-43 93rd St, Jackson Heights",
+  "parking": true,
+  "es": {
+    "title": "Máscaras y Revelaciones",
+    "blurb": "Misterio, celebración, anhelo y renovación.",
+    "address": "34-43 93rd St, Queens",
+    "parkingNote": "(con estacionamiento)",
+    "works": [
+      { "work": "La flauta mágica — Obertura" },
+      { "work": "Bal Masqué" },
+      { "work": "Poème" },
+      { "work": "Sinfonía n.º 1" }
+    ]
+  },
   "works": [
     { "composer": "Mozart", "work": "The Magic Flute — Overture" },
     { "composer": "Amy Beach", "work": "Bal Masqué" },

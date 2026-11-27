@@ -55,16 +55,130 @@ export const COPY = {
   en: {
     presenter: 'The Jackson Heights Beautification Group Presents', label_when: 'When', label_where: 'Where', donate: 'Donate',
     admission: 'Free Admission', suggested: '$20 Suggested Donation', title_join: ' & ',
+    seal_alt: 'Jackson Heights Orchestra griffin seal', qr_alt: 'Scan to donate',
   },
   es: {
     presenter: 'Jackson Heights Beautification Group Presenta', label_when: 'Cuándo', label_where: 'Dónde', donate: 'Donar',
     title_join: ' y ',
+    seal_alt: 'Sello con grifo de Jackson Heights Orchestra', qr_alt: 'Escanear para donar',
     admission: 'Entrada Gratuita',
     suggested: 'Donación Sugerida de $20',
     weekdays: { Sunday: 'Domingo', Monday: 'Lunes', Tuesday: 'Martes', Wednesday: 'Miércoles', Thursday: 'Jueves', Friday: 'Viernes', Saturday: 'Sábado' },
     months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
   },
 };
+
+/** Spanish conductor titles, keyed on the English title. Any other title needs es.conductorTitle (no guessing at gender). */
+export const CONDUCTOR_TITLES_ES = { 'Artistic Director': 'Director Artístico' };
+
+/**
+ * Spanish soloist roles, keyed on the English instrument in lower case (the lookup is case-insensitive). An instrument
+ * that is not here is a validation error: it is never printed in English on the Spanish poster.
+ */
+export const INSTRUMENTS_ES = {
+  'violin': 'Violín', 'viola': 'Viola', 'cello': 'Violonchelo', 'double bass': 'Contrabajo',
+  'flute': 'Flauta', 'piccolo': 'Flautín', 'oboe': 'Oboe', 'english horn': 'Corno inglés', 'clarinet': 'Clarinete',
+  'bass clarinet': 'Clarinete bajo', 'bassoon': 'Fagot', 'contrabassoon': 'Contrafagot', 'saxophone': 'Saxofón',
+  'french horn': 'Trompa', 'horn': 'Trompa', 'trumpet': 'Trompeta', 'trombone': 'Trombón', 'tuba': 'Tuba',
+  'euphonium': 'Bombardino', 'harp': 'Arpa', 'piano': 'Piano', 'organ': 'Órgano', 'harpsichord': 'Clavecín',
+  'guitar': 'Guitarra', 'percussion': 'Percusión', 'timpani': 'Timbales', 'voice': 'Voz', 'soprano': 'Soprano',
+  'mezzo-soprano': 'Mezzosoprano', 'alto': 'Contralto', 'tenor': 'Tenor', 'baritone': 'Barítono',
+  'bass-baritone': 'Bajo-barítono', 'bass voice': 'Bajo',
+};
+
+/** Instruments that are ambiguous on their own: the message tells the user what to write instead. */
+const AMBIGUOUS_INSTRUMENTS = {
+  bass: '"Bass" is ambiguous (double bass or bass voice): ask the user, then write "Double Bass" or "Bass Voice" in the JSON',
+};
+
+/**
+ * Own-property lookup. A key such as "constructor" or "__proto__" must not find a member of Object.prototype, so every
+ * table in this file is read through here.
+ */
+export function own(table, key) {
+  return typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+/** The printed address line in English: the street address, plus the parking note when parking is true. */
+export function englishAddressLine(c) {
+  return c.parking ? `${c.address} (parking available)` : c.address;
+}
+
+/**
+ * Problems with the Spanish copy of a concert (empty when it is complete). validateConcert calls this for
+ * lang "es", so every gap is reported in one error. Each message says what to add to the JSON or what to ask.
+ * @returns {string[]}
+ */
+export function esProblems(c) {
+  const es = c.es;
+  if (!es || typeof es !== 'object' || Array.isArray(es)) {
+    return ['the concert has no "es" block, so it cannot get a Spanish poster. Translate it at intake: ' +
+      '"es": {"title", "blurb", "address", "parkingNote" (when parking is true), "works": [{"work"}, ...]}, ' +
+      'plus "conductorTitle" if the conductor title has no Spanish entry. Propose the translation and ask the user if unsure.'];
+  }
+  const problems = [];
+  for (const k of ['title', 'blurb', 'address']) {
+    if (typeof es[k] !== 'string' || !es[k].trim()) problems.push(`es.${k} must be a non-empty Spanish string (translate it, or ask the user)`);
+  }
+  if (es.conductorTitle !== undefined && (typeof es.conductorTitle !== 'string' || es.conductorTitle.trim() === '' || es.conductorTitle !== es.conductorTitle.trim())) {
+    problems.push('es.conductorTitle, if given, must be a non-empty Spanish string with no leading or trailing spaces');
+  }
+  // Works and people may be malformed (null entries); the basic checks in validateConcert already report those,
+  // so these checks only run on well-formed entries and never throw.
+  if (Array.isArray(c.works) && c.works.every((w) => w && typeof w === 'object')) {
+    if (!Array.isArray(es.works) || es.works.length !== c.works.length) {
+      problems.push(`es.works must list ${c.works.length} translated works, in the same order as "works"`);
+    } else {
+      c.works.forEach((w, i) => {
+        const t = es.works[i];
+        if (!t || typeof t.work !== 'string' || !t.work.trim()) problems.push(`es.works[${i}].work must be the Spanish title of "${w.work}"`);
+        if (w.tag !== undefined && (!t || typeof t.tag !== 'string' || !t.tag.trim())) problems.push(`es.works[${i}].tag must translate the tag "${w.tag}"`);
+      });
+    }
+  }
+  if (!Array.isArray(c.people) || !c.people.every((p) => p && typeof p === 'object')) return problems;
+  const title = c.people[0].role;
+  if (!es.conductorTitle && own(CONDUCTOR_TITLES_ES, title) === undefined) {
+    problems.push(`conductor title "${title}" has no Spanish entry: add es.conductorTitle (ask the user for the Spanish title)`);
+  }
+  for (const p of c.people.slice(1)) {
+    const key = String(p.role).toLowerCase();
+    if (own(INSTRUMENTS_ES, key) === undefined) {
+      const hint = own(AMBIGUOUS_INSTRUMENTS, key) ?? 'ask the user for the Spanish name and add it to INSTRUMENTS_ES';
+      problems.push(`soloist instrument "${p.role}" (${p.name}) has no Spanish entry: ${hint}`);
+    }
+  }
+  if (c.parking === true && (typeof es.parkingNote !== 'string' || !es.parkingNote.trim())) {
+    problems.push('es.parkingNote is required when parking is true: "(estacionamiento disponible)", "(con estacionamiento)" or "(hay estacionamiento)"');
+  }
+  if (c.parking === false && es.parkingNote !== undefined) {
+    problems.push('es.parkingNote must be absent when parking is false (no parking mention in either language)');
+  }
+  return problems;
+}
+
+/**
+ * The Spanish version of a validated concert: the text the poster prints in Spanish. Composers, names, venue, date
+ * and time stay as typed (only "Doors" becomes "Puertas", and the conductor and soloist roles are looked up).
+ * Assumes esProblems(c) is empty.
+ * @returns {object} the concert with lang "es" and the text the fill reads
+ */
+export function spanishView(c) {
+  const es = c.es;
+  return {
+    ...c,
+    lang: 'es',
+    title: es.title,
+    blurb: es.blurb,
+    doors: c.doors.replace(/^Doors /, 'Puertas '),
+    addressLine: `${es.address}${c.parking ? ` ${es.parkingNote}` : ''}`,
+    works: c.works.map((w, i) => ({ ...w, work: es.works[i].work, ...(w.tag ? { tag: es.works[i].tag } : {}) })),
+    people: c.people.map((p, i) => ({
+      ...p,
+      role: i === 0 ? (es.conductorTitle ?? own(CONDUCTOR_TITLES_ES, p.role)) : own(INSTRUMENTS_ES, String(p.role).toLowerCase()),
+    })),
+  };
+}
 
 /** Entry for a variant and style, or null when the design-system template is used. */
 export function skillTemplateFor(variant, style) {
@@ -123,22 +237,31 @@ function whenLine(c) {
   if (c.lang !== 'es') return `${esc(c.dayname)} &middot; ${esc(c.date)}`;
   const day = Number(c.iso.slice(8, 10));
   const month = COPY.es.months[Number(c.iso.slice(5, 7)) - 1];
-  return `${esc(COPY.es.weekdays[c.dayname])} &middot; ${day} de ${esc(month)}`;
+  return `${esc(own(COPY.es.weekdays, c.dayname))} &middot; ${day} de ${esc(month)}`;
 }
 
 /** Slots every variant has: the programme text, the When/Where lines and the conductor. */
 function commonValues(c) {
   const cond = c.people[0];
+  const copy = COPY[c.lang === 'es' ? 'es' : 'en'];
   return {
-    title_html: titleHtml(c.title, COPY[c.lang === 'es' ? 'es' : 'en'].title_join),
+    title_html: titleHtml(c.title, copy.title_join),
     blurb: esc(c.blurb),
     when: whenLine(c),
     time_line: `${esc(c.time)} &middot; ${esc(c.doors)}`,
     venue: esc(c.venue),
-    address: esc(c.address),
+    address: esc(c.addressLine),
     conductor_name: esc(cond.name),
     conductor_role: esc(cond.role),
     conductor_photo: photoSrc(cond.photo),
+    presenter: esc(copy.presenter),
+    label_when: esc(copy.label_when),
+    label_where: esc(copy.label_where),
+    donate: esc(copy.donate),
+    admission: esc(copy.admission),
+    suggested: esc(copy.suggested),
+    seal_alt: esc(copy.seal_alt),
+    qr_alt: esc(copy.qr_alt),
   };
 }
 
@@ -156,19 +279,9 @@ export function soloValues(c) {
   return commonValues(c);
 }
 
-/** Slot values for a Duo concert (conductor first, then one soloist), with the ticketing lines in c.lang. */
+/** Slot values for a Duo concert (conductor first, then one soloist). */
 export function duoValues(c) {
-  const copy = COPY[c.lang === 'es' ? 'es' : 'en'];
-  return {
-    ...commonValues(c),
-    ...personValues('soloist', c.people[1]),
-    admission: esc(copy.admission),
-    suggested: esc(copy.suggested),
-    presenter: esc(copy.presenter),
-    label_when: esc(copy.label_when),
-    label_where: esc(copy.label_where),
-    donate: esc(copy.donate),
-  };
+  return { ...commonValues(c), ...personValues('soloist', c.people[1]) };
 }
 
 /** Slot values for a Trio concert (conductor, then two soloists). */

@@ -8,7 +8,8 @@
   "time": "7:30 PM",
   "doors": "Doors 7:00 PM",
   "venue": "Blessed Sacrament Church",
-  "address": "34-43 93rd St, Jackson Heights (parking available)",
+  "address": "34-43 93rd St, Jackson Heights",
+  "parking": true,
   "works": [
     { "composer": "Mozart", "work": "The Magic Flute — Overture" },
     { "composer": "Amy Beach", "work": "Bal Masqué" },

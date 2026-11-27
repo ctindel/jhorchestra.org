@@ -14,20 +14,24 @@ print and bw posters still come from the design-system templates and look differ
 ```bash
 cd "$(git rev-parse --show-toplevel)"
 node .claude/skills/jho-concert-poster/make-poster.mjs \
-  --data <concert.json> [--style color|print|bw[,..]] [--out <dir>] [--scale 3] [--allow-past]
+  --data <concert.json> [--style color|es|print|bw[,..]] [--out <dir>] [--scale 3] [--allow-past]
 ```
 
-**Default run (no `--style`): writes the online poster, the black-and-white print poster AND the website PNG** (5 files),
-into `pr/<YYYYMMDD>_Concert/`: `JHO_<iso>_Poster-<Variant>_Online.{pdf,png}`, `JHO_<iso>_Poster-<Variant>_Print-BW.{pdf,png}`
-and `JHO_<iso>_Poster-<Variant>_Web.png`. Poster page only; no Instagram squares. Pass `--style` (one value or a
-comma list) to build only some. With one style the CLI prints that result object; with the default it prints
+**Default run (no `--style`): writes the English online poster, the Spanish online poster, the black-and-white print poster AND the English website PNG** (7 files),
+into `pr/<YYYYMMDD>_Concert/`: `JHO_<iso>_Poster-<Variant>_Online.{pdf,png}`, `JHO_<iso>_Poster-<Variant>_Online_ES.{pdf,png}`,
+`JHO_<iso>_Poster-<Variant>_Print-BW.{pdf,png}` and `JHO_<iso>_Poster-<Variant>_Web.png`. Poster page only; no Instagram squares. Pass `--style` (one value or a
+comma list: `color`, `es`, `print`, `bw`) to build only some. The default run needs the concert's `es` block (see "Spanish copy"). With one style the CLI prints that result object; with the default it prints
 `{ "posters": [...] }`. The color poster's entry carries a `web` object (`path`, `width`, `height`, `bytes`).
+
+Every requested style is filled and checked before the first file is written, so a bad or missing `es` block (or an unknown `--style`) writes nothing. A layout refusal is found only when that style renders, so an earlier style of the same run can already be written; each file written is complete.
+
+**Stale Spanish poster after an English-only run.** `--style color` writes only the English files and does not touch an existing `_ES` file. After you change any concert data, regenerate both with the default run (no `--style`). A run that does not build `es` warns on stderr when a `_Online_ES.png` in the folder is older than the concert JSON, but the warning is only a reminder: the file is not removed or changed.
 
 **Web PNG (`..._Web.png`) is for the Squarespace event page only.** The full poster PNG is 2448x3168 (about 1.4 MB),
 too big for a web page. The Web PNG is the same color sheet at 1000 x 1294 px (8.5 x 11 ratio, sRGB, untagged
 72 dpi), about 350 KB for the Dec 2026 Duo. It is rendered at a smaller device scale (1000 / 816), not resampled, so
-its text is sharp at that size. It is made only from the color (Online) poster: `--style color` writes it, and
-`--style print` or `--style bw` does not. Use the PDFs and the hi-res PNGs for print and social. Do not upload the
+its text is sharp at that size. It is made only from the English color (Online) poster: `--style color` writes it, and
+`--style es`, `--style print` or `--style bw` does not. Use the PDFs and the hi-res PNGs for print and social. Do not upload the
 2448 px PNG to the event page.
 
 **Print-BW is pure black ink on white.** It reuses the design system's own `concert-poster[-duo|-trio]-bw` template, whose
@@ -36,15 +40,16 @@ so `make-poster.mjs` (`hardBlackBw`) injects one CSS override into the filled co
 `design-system/` is not edited. Photos and the griffin seal keep the template's grayscale treatment (they are
 continuous-tone art, not text). Edges of text are antialiased by the rasteriser in the PNG; the PDF is vector with
 only `0 0 0` (and white `1 1 1`) colour operators. Note the bw layout is the older design-system layout, not the
-online poster's layout (see below).
+online poster's layout (see below). Print-BW is English only: there is no Spanish print or bw poster.
 
 `--allow-past` is only for rebuilding a poster for a date that has already passed (the May 2026
 baseline is one). Without it, a past `iso` is a validation error. "Past" means the date in New York
-(the venue's zone), not the machine's zone.
+(the venue's zone), not the machine's zone. The May 2026 baseline has no `es` block, so rebuild it with `--style color,bw`.
 
 `--scale` must be a finite positive number. `--out` must resolve (after symlinks) to a folder inside
-the repo and not inside `design-system/`; a `..` segment is refused. `--out` replaces the whole destination
-folder. Without it, the folder is `<repo>/pr/<YYYYMMDD>_Concert/`, where `YYYYMMDD` is the concert's `iso`
+the repo and not inside `design-system/`; a `..` segment is refused. `--out` sets the folder. A run creates or
+overwrites only the files it writes (their own names); any other file in the folder is left alone, so the English
+and Spanish posters can share one folder. Without it, the folder is `<repo>/pr/<YYYYMMDD>_Concert/`, where `YYYYMMDD` is the concert's `iso`
 with the dashes removed (2026-12-09 -> `pr/20261209_Concert/`). The `iso` is validated first, so an invalid
 date writes nothing.
 
@@ -56,18 +61,23 @@ value is missing, ask for it in one message and stop.
 
 1. **Date**: the date, with the weekday, so validation can cross-check it (see Validation).
 2. **Time and doors time**: for example `7:30 PM` and `Doors 7:00 PM`.
-3. **Venue name** and **venue address** (the address line includes any parking note).
-4. **Program title**, for example `Masks & Revelations`.
-5. **Program subtitle**, for example `Mystery, celebration, longing, and renewal.`
-6. **Repertoire**: 1 to `MAX_WORKS` works (Solo 6, Duo 4, Trio 4), each with composer and work title. A premiere tag is only added
+3. **Venue name** and **venue address**: the street and city only, with no parking text (for example `34-43 93rd St, Jackson Heights`).
+4. **Parking**: ask "Is parking available at the venue?" as its own question, separate from the address. Record `"parking": true` or `"parking": false`. Never assume it: a missing or non-boolean value is a validation error. The English poster prints "(parking available)" only for `true`, and the Spanish poster prints its parking note only for `true`.
+5. **Program title**, for example `Masks & Revelations`.
+6. **Program subtitle**, for example `Mystery, celebration, longing, and renewal.`
+7. **Repertoire**: 1 to `MAX_WORKS` works (Solo 6, Duo 4, Trio 4), each with composer and work title. A premiere tag is only added
    if the user asks for one.
-7. **Conductor**: the name. The title and headshot come from `roster.json`; if the name is not
+8. **Conductor**: the name. The title and headshot come from `roster.json`; if the name is not
    there, ask for the title and headshot. The conductor defaults to **Alex Wen** (Artistic Director).
    **Wenqi Li** (Assistant Conductor, headshot registered) conducts only occasionally, usually the
    summer pops concert, so use her only if the user says so. If it is unclear who is conducting, ask.
    Do not infer the conductor from the date or the program.
-8. **Soloists**: ask whether there are 0, 1 or 2. For each soloist, ask for the name and the
+9. **Soloists**: ask whether there are 0, 1 or 2. For each soloist, ask for the name and the
    instrument (the role shown on the poster). The headshot comes from `roster.json`.
+10. **Spanish copy**: Claude proposes the Spanish version alongside the English values, and the user may correct it.
+   It goes in the `es` block (see "Spanish copy"): the Spanish title, blurb, street address, parking note (when
+   `parking` is true), each work's Spanish title (and tag, if tagged), and the conductor title if it has no table entry.
+   If unsure of a translation, ask the user. Do not invent Spanish facts.
 
 Fixed copy (presenter line, ticketing, donate QR, seal) is not asked for and cannot be changed
 from the JSON. It is locked by `design-system/CLAUDE.md`.
@@ -137,8 +147,9 @@ format (each `{name, role, photo}`) still works, but the two formats cannot be m
 Output (default `<repo>/pr/<YYYYMMDD>_Concert/`, gitignored):
 
 - `JHO_<iso>_Poster-<Solo|Duo|Trio>_<Online|Print-Color|Print-BW>.png` at 2448x3168, tagged 288 dpi in its pHYs chunk (so `sips` and layout tools size it at 8.5x11 in, not 72 dpi). The tag is `816 * scale / 8.5`, so it follows `--scale`.
+- `JHO_<iso>_Poster-<Solo|Duo|Trio>_Online_ES.{png,pdf}`: the Spanish online poster, the same sheet with the `es` copy. Same sizes and tag as the English one.
 - `JHO_<iso>_Poster-<...>.pdf` (same name stem as the PNG), one page, 8.5x11 in, vector type, fonts embedded
-- `JHO_<iso>_Poster-<Solo|Duo|Trio>_Web.png` (color only): 1000x1294 px, for the event page. See "Web PNG" above. `WEB_WIDTH` in `make-poster.mjs` sets the width.
+- `JHO_<iso>_Poster-<Solo|Duo|Trio>_Web.png` (English color only; the Spanish poster has no Web file): 1000x1294 px, for the event page. See "Web PNG" above. `WEB_WIDTH` in `make-poster.mjs` sets the width.
 
 Rendering goes through `../jho-render/render.mjs`, so the wait and failure rules in that skill apply.
 
@@ -150,8 +161,9 @@ Rendering goes through `../jho-render/render.mjs`, so the wait and failure rules
 | `people.length` = 2 (conductor + 1 soloist) | **Duo** |
 | `people.length` = 3 (conductor + 2 soloists) | **Trio** |
 | `--style color` | Online (web/social). **Skill-owned** `templates/solo-online/`, `templates/duo-online/` or `templates/trio-online/`. (The design-system folder `concert-poster[-duo|-trio]` is not used for color any more.) |
-| `--style print` | Print-Color (commercial print, white ground). Folder `...-print` |
-| `--style bw` | Print-BW (newsprint, all #000). Folder `...-bw` |
+| `--style es` | Online, Spanish copy from the `es` block (same templates as `color`). Output has the `_ES` suffix. Solo, Duo and Trio |
+| `--style print` | Print-Color (commercial print, white ground), English only. Folder `...-print` |
+| `--style bw` | Print-BW (newsprint, all #000), English only. Folder `...-bw` |
 
 Routing is one table, `SKILL_TEMPLATES` in `skill-templates.mjs`, keyed by `"<Variant>/<style>"`.
 A pair listed there uses the skill-owned template; every other pair uses the design-system folder
@@ -173,20 +185,68 @@ baseline.
 | `blurb` | `A centennial concert for the church on 37th Street.` | Italic subline |
 | `dayname`, `date` | `Wednesday`, `May 20` | Rendered as `Wednesday · May 20`. Optional: derived from `iso` if absent; validated if present |
 | `time`, `doors` | `7:30 PM`, `Doors 7:00 PM` | |
-| `venue`, `address` | `Trinity Lutheran Church`, `31-18 37th St, Astoria (parking available)` | |
+| `venue`, `address` | `Trinity Lutheran Church`, `31-18 37th St, Astoria` | Street and city only, with no parking text. The parking note comes from `parking` |
+| `parking` | `true` | Required (true or false). `true` prints "(parking available)" on the English poster and the Spanish parking note on the Spanish one; `false` prints no parking mention in either. Ask the user (see Intake) |
+| `es` | see "Spanish copy" | Required for the default run and `--style es`. Spanish title, blurb, address, `parkingNote` (when parking is true) and works. The May 2026 baseline has none: it is English only |
 | `iso` | `2026-05-20` | Used in file names. YYYY-MM-DD |
-| `lang` | `es` | Optional, default English. `es` on the Duo online (color) poster only. Translates the fixed labels, presenter, date line, admission lines and title conjunction (`y`) from `COPY` in `skill-templates.mjs`. Doors must read `Puertas 7:00 PM`. Concert text (blurb, works, names, venue, address) is taken as typed from the JSON. Any other variant or style is an error. Output names get an `_ES` suffix. Use a separate `--out` folder: the Spanish JSON has the same `iso`, so the default folder is the English poster's |
 | `works` | 1 to `MAX_WORKS` (Solo 6, Duo 4, Trio 4) of `{composer, work, tag?}` | `tag` is optional. Without it the row shows no tag. See "Works per template" |
 | `conductor`, `soloists` | roster format, see "Standing roster" | Preferred. Names are looked up in `roster.json` |
 | `people` | explicit: conductor first, then soloists; each `{name, role, photo}` | Older format, still accepted. Cannot be combined with `conductor`/`soloists`. `photo` is a path under `design-system/` |
 
-Fixed copy, not in the JSON, by the design-system rules in `design-system/CLAUDE.md`:
+Fixed copy, from the `COPY` table in `skill-templates.mjs` (English and Spanish), not from the JSON, by the
+design-system rules in `design-system/CLAUDE.md` (the English copy is the locked copy):
 
-- Presenter line: **"The Jackson Heights Beautification Group Presents"**
-- Ticketing: **"Free Admission"** / **"$20 Suggested Donation"**
-- Donate QR, griffin seal, jhorchestra.org / @jhorchestra
+- Presenter line: **"The Jackson Heights Beautification Group Presents"** / **"Jackson Heights Beautification Group Presenta"**
+- Labels: **When** / **Cuándo**, **Where** / **Dónde**, **Donate** / **Donar**
+- Ticketing: **"Free Admission"** / **"$20 Suggested Donation"**; **"Entrada Gratuita"** / **"Donación Sugerida de $20"**
+- Date line: **"Wednesday · December 9"** / **"Miércoles · 9 de diciembre"** (weekday and date from `iso`); the time line's
+  "Doors" / "Puertas" (the JSON keeps `Doors 7:00 PM`; the Spanish poster prints `Puertas 7:00 PM`)
+- Donate QR, griffin seal, jhorchestra.org / @jhorchestra: the same in both languages
 
 Do not put admission or venue-presenter copy in the JSON. The poster never names the venue as presenter.
+
+## Spanish copy (the `es` block)
+
+The default run writes a Spanish online poster for every concert, so every concert JSON needs an `es` block. Claude
+writes it at intake and shows it to the user next to the English values. Code handles the fixed copy above; Claude
+handles the free text:
+
+```json
+"es": {
+  "title": "Máscaras y Revelaciones",
+  "blurb": "Misterio, celebración, anhelo y renovación.",
+  "address": "34-43 93rd St, Queens",
+  "parkingNote": "(con estacionamiento)",
+  "works": [ { "work": "La flauta mágica — Obertura" }, { "work": "Bal Masqué" }, { "work": "Poème" }, { "work": "Sinfonía n.º 1" } ]
+}
+```
+
+Rules for Claude:
+
+- **Translate**: the title (Spanish italicises from " y " on, as English does from " & "), the blurb, and each English work
+  title ("The Magic Flute — Overture" -> "La flauta mágica — Obertura", "Symphony No. 1" -> "Sinfonía n.º 1"). Translate a tag too.
+- **Keep as they are**: works already in another language ("Bal Masqué", "Poème"), composer names, person names, the
+  venue name, the org name, the wordmark, URLs, handles and "7:30 PM".
+- **Works**: the same count and order as `works`. Each work needs a Spanish `work`; a tagged work needs a `tag`.
+- **Conductor title and soloist instruments** come from code tables: `CONDUCTOR_TITLES_ES` (only "Artistic Director" is in
+  it) and `INSTRUMENTS_ES` (case-insensitive, for example Violin -> Violín, Cello -> Violonchelo, French Horn -> Trompa).
+  Any other conductor title needs `es.conductorTitle` from the user; do not guess the gender. An instrument that is not
+  in the table is a validation error: ask the user, then add it to the table. Bass (double bass) -> Contrabajo;
+  Bass Voice -> Bajo.
+- **Address and parking**: `es.address` is the Spanish street address and city, with no parking text. When `parking` is
+  true, `es.parkingNote` is the Spanish note. Try the ladder below in order; the layout check is the judge (it refuses a
+  Where line that runs past x = 775, and the Spanish poster is written only if it passes):
+  1. the address as it is, with `(estacionamiento disponible)`;
+  2. the address as it is, with `(con estacionamiento)`;
+  3. the city swapped to `Queens`, with `(con estacionamiento)` (approved for the Spanish poster only; the English
+     address is never changed).
+  If the plain address itself is refused, ask the user. Never shrink the font to make a line fit.
+- **Missing parts are errors.** A missing `es` block, a missing translation, or a missing parking note is a validation
+  error that says to translate at intake, and to ask the user if unsure.
+
+The Solo, Duo and Trio online posters all use the same Spanish copy from the `es` block. Print and bw are English only.
+
+
 
 ## How "filling" works (read this before changing templates)
 
@@ -376,6 +436,8 @@ earlier session, before the skill-owned template existed.
 Solo and Trio online were rebuilt in the Duo language and checked by viewing their renders at every works count the
 limit allows (Solo 1 to 6, Duo and Trio 1 to 4) and at the stress cases in "Limits". Solo drops the soloist; Trio adds the
 layout-only second soloist.
+
+**Spanish, parking and file safety.** The suite checks: the default run writes the seven files (English Online, Spanish `_ES` Online, Print-BW and the English Web PNG) and no Spanish Web file; writing the Spanish poster leaves the English files and any other file in the folder in place, and the reverse; the parking note prints in both languages when `parking` is true and in neither when it is false; a missing `parking`, a missing `es` block, a missing Spanish work or tag, a missing parking note and an instrument with no Spanish entry are each refused with a message that tells Claude what to ask or add; the instrument table is case-insensitive; the Spanish copy fills Solo, Duo and Trio.
 
 ## Output
 

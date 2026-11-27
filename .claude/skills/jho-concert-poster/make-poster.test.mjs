@@ -8,13 +8,13 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { readFile, mkdir, symlink, writeFile, rm, realpath } from 'node:fs/promises';
+import { readFile, mkdir, symlink, writeFile, rm, realpath, utimes } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateConcert, buildPoster, checkBaseline, checkSkillTemplates, calendarFacts, MAX_WORKS, loadRoster, resolvePeople, esc } from './make-poster.mjs';
-import { skillTemplateFor, fillSkillTemplate, loadSkillSource, titleHtml } from './skill-templates.mjs';
+import { skillTemplateFor, fillSkillTemplate, loadSkillSource, titleHtml, INSTRUMENTS_ES, englishAddressLine } from './skill-templates.mjs';
 import { renderPage } from '../jho-render/render.mjs';
 // Helpers added with the review fixes. Namespace import so a missing export fails only its own test.
 import * as mp from './make-poster.mjs';
@@ -50,6 +50,13 @@ const WORKS4 = [
   { composer: 'Beethoven', work: 'Symphony No. 1' },
 ];
 
+/** The Spanish block of the Dec 2026 concert (the es block in concert.2026-12-09.json). */
+const ES_BLOCK = {
+  title: 'Máscaras y Revelaciones', blurb: 'Misterio, celebración, anhelo y renovación.',
+  address: '34-43 93rd St, Queens', parkingNote: '(con estacionamiento)',
+  works: [{ work: 'La flauta mágica — Obertura' }, { work: 'Bal Masqué' }, { work: 'Poème' }, { work: 'Sinfonía n.º 1' }],
+};
+
 /** A valid Duo concert (conductor + violin) for 2026-12-09. Tests clone and tweak it. */
 function duoConcert(overrides = {}) {
   return {
@@ -61,7 +68,9 @@ function duoConcert(overrides = {}) {
     time: '7:30 PM',
     doors: 'Doors 7:00 PM',
     venue: 'Blessed Sacrament Church',
-    address: '34-43 93rd St, Jackson Heights (parking available)',
+    address: '34-43 93rd St, Jackson Heights',
+    parking: true,
+    es: JSON.parse(JSON.stringify(ES_BLOCK)),
     works: WORKS4.map((w) => ({ ...w })),
     people: [
       { name: 'Alex Wen', role: 'Conductor', photo: 'assets/photos/alex-wen.jpg' },
@@ -211,7 +220,7 @@ describe('fill', () => {
       const missing = nextTexts.filter((s) => !html.includes(esc(s)));
       return { stale, missing };
     }
-    const baselineFor = (n) => ({ ...BASELINE, people: BASELINE.people.slice(0, n) });
+    const baselineFor = (n) => ({ ...BASELINE, address: englishAddressLine(BASELINE), people: BASELINE.people.slice(0, n) });
 
     test('filling each design-system template with another concert removes every May 2026 string and shows the new one', async () => {
       let filled = 0;
@@ -239,9 +248,9 @@ describe('fill', () => {
   test('the three skill-owned online templates pass their fill check (every slot, no residue, reference text)', async () => {
     const results = await checkSkillTemplates();
     assert.deepEqual(results, [
-      { template: '/jho-concert-poster/solo-online/ConcertPosterSoloOnline.dc.html', fill: 'ok' },
-      { template: '/jho-concert-poster/duo-online/ConcertPosterDuoOnline.dc.html', fill: 'ok' },
-      { template: '/jho-concert-poster/trio-online/ConcertPosterTrioOnline.dc.html', fill: 'ok' },
+      { template: '/jho-concert-poster/solo-online/ConcertPosterSoloOnline.dc.html', fill: 'ok', es: 'ok' },
+      { template: '/jho-concert-poster/duo-online/ConcertPosterDuoOnline.dc.html', fill: 'ok', es: 'ok' },
+      { template: '/jho-concert-poster/trio-online/ConcertPosterTrioOnline.dc.html', fill: 'ok', es: 'ok' },
     ]);
   });
 
@@ -354,84 +363,173 @@ describe('Duo online routing (skill-owned template)', () => {
   });
 });
 
-describe('Spanish (lang "es") Duo online copy', () => {
-  // Why: a Spanish poster that still shows an English date or ticketing line tells the public the wrong thing
-  // about the price and the day. The English poster must keep its copy exactly.
-  // The Spanish concert file is the deliverable, so the copy is checked against it, not a stand-in.
-  const readSpanishConcert = async () => JSON.parse(await readFile(path.join(HERE, 'concert.2026-12-09.es.json'), 'utf8'));
-
-  test('the Spanish poster shows the Spanish date line and ticketing, and no English date or ticketing', async () => {
-    const c = { ...await readReferenceConcert(), lang: 'es', doors: 'Puertas 7:00 PM' };
-    const { html } = await buildPoster(c, 'color', OPTS);
-    assert.ok(html.includes(`${esc('Miércoles')} &middot; 9 de diciembre`), 'the When line is "Miércoles · 9 de diciembre"');
-    assert.ok(html.includes(`>${esc('Entrada Gratuita')}</div>`), 'admission reads "Entrada Gratuita"');
-    assert.ok(html.includes(`>${esc('Donación Sugerida de $20')}</div>`), 'suggested donation reads "Donación Sugerida de $20"');
-    assert.ok(!html.includes('Wednesday'), 'no English weekday');
-    assert.ok(!html.includes('December'), 'no English month');
-    assert.ok(!html.includes('Free Admission'), 'no English admission');
-    assert.ok(!html.includes('Suggested Donation'), 'no English suggested donation');
-    assert.ok(!html.includes('[['), 'every slot is filled');
-  });
-
-  test('the Spanish concert file fills every fixed label, the title, and the concert copy in Spanish', async () => {
-    const { html, concert } = await buildPoster(await readSpanishConcert(), 'color', OPTS);
-    assert.equal(concert.people[0].role, 'Director Artístico', 'the conductor title is the ES override, not the roster title');
-    assert.equal(concert.people[1].role, 'Violín', 'the soloist role is the ES instrument');
+describe('Spanish poster (style es): copy, parking and the Spanish tables', () => {
+  // Why: a Spanish poster that still shows an English label, date or price misinforms the public. Each check names
+  // the Spanish text that must be there and the English text that must not survive.
+  test('the Dec 2026 concert fills the Spanish poster with Spanish labels, date, price, title, works and roles', async () => {
+    const { html, concert } = await buildPoster(await readReferenceConcert(), 'es', OPTS);
+    assert.equal(concert.lang, 'es');
+    assert.equal(concert.people[0].role, 'Director Artístico', 'the conductor title comes from the table, not the roster');
+    assert.equal(concert.people[1].role, 'Violín', 'the soloist instrument comes from the table');
     for (const s of [
       `>${esc('Cuándo')}</h5>`, `>${esc('Dónde')}</h5>`,
       `>${esc('Jackson Heights Beautification Group Presenta')}</div>`,
       `>${esc('Donar')} &rarr;</div>`,
       `${esc('7:30 PM')} &middot; ${esc('Puertas 7:00 PM')}</p>`,
+      `${esc('Miércoles')} &middot; 9 de diciembre`,
       `${esc('Máscaras')} <em>${esc('y Revelaciones')}</em>`,
       `>${esc('Misterio, celebración, anhelo y renovación.')}</p>`,
-      `>${esc('La flauta mágica — Obertura')}</span>`,
-      `>${esc('Sinfonía n.º 1')}</span>`,
-      `>${esc('Director Artístico')}</span>`,
-      `>${esc('Violín')}</span>`,
+      `>${esc('Entrada Gratuita')}</div>`, `>${esc('Donación Sugerida de $20')}</div>`,
+      `>${esc('La flauta mágica — Obertura')}</span>`, `>${esc('Sinfonía n.º 1')}</span>`,
       `>${esc('Bal Masqué')}</span>`, `>${esc('Poème')}</span>`,
+      '>Mozart</div>', '34-43 93rd St, Queens (con estacionamiento)</p>',
+      `>${esc('Director Artístico')}</span>`, `>${esc('Violín')}</span>`,
     ]) {
       assert.ok(html.includes(s), `Spanish text present: ${s}`);
     }
     for (const s of [
       '>When</h5>', '>Where</h5>', 'Presents', '>Donate', 'Doors 7:00', 'Masks', 'Revelations', 'Mystery,',
       'Magic Flute', 'Symphony No. 1', 'Artistic Director', '>Violin<', 'parking available', 'Free Admission',
+      'Suggested Donation', 'Wednesday', 'December',
     ]) {
       assert.ok(!html.includes(s), `English text absent: ${s}`);
     }
-    assert.ok(html.includes('>Mozart</div>'), 'the composer stays Mozart');
     assert.ok(!html.includes('[['), 'every slot is filled');
   });
 
-  test('the Spanish title italicises from " y " (the Spanish conjunction), as the English title does from " & "', () => {
-    assert.equal(titleHtml('Máscaras y Revelaciones', ' y '), `${esc('Máscaras')} <em>${esc('y Revelaciones')}</em>`);
-    assert.equal(titleHtml('Masks & Revelations'), 'Masks <em>&amp; Revelations</em>', 'English keeps " & "');
-  });
-
-  test('Spanish doors must read "Puertas"; an English "Doors" time is refused with lang es', async () => {
-    await assert.rejects(validateConcert(duoConcert({ lang: 'es', doors: 'Doors 7:00 PM' }), OPTS), /"doors" must look like "Puertas 7:00 PM"/);
-    const ok = await validateConcert(duoConcert({ lang: 'es', doors: 'Puertas 7:00 PM' }), OPTS);
-    assert.equal(ok.doors, 'Puertas 7:00 PM');
-  });
-
-  test('the English poster keeps its English ticketing, labels, presenter and date (lang defaults to English)', async () => {
+  test('the English poster keeps its English copy and the parking note (the default for an English run)', async () => {
     const { html } = await buildPoster(await readReferenceConcert(), 'color', OPTS);
-    assert.ok(html.includes('>Free Admission</div>'));
-    assert.ok(html.includes(`>$20 Suggested Donation</div>`));
+    assert.ok(html.includes('>Free Admission</div>') && html.includes('>$20 Suggested Donation</div>'));
     assert.ok(html.includes('Wednesday &middot; December 9'));
     assert.ok(html.includes('>When</h5>') && html.includes('>Where</h5>'));
     assert.ok(html.includes('>The Jackson Heights Beautification Group Presents</div>'));
     assert.ok(html.includes('>Donate &rarr;</div>'));
+    assert.ok(html.includes('34-43 93rd St, Jackson Heights (parking available)</p>'), 'parking true prints the English note');
   });
 
-  test('an unknown lang is refused, naming the allowed values', async () => {
-    await assert.rejects(validateConcert(duoConcert({ lang: 'fr' }), OPTS), /"lang", if given, must be "en" or "es", got "fr"/);
+  test('parking true prints the note in each language; parking false prints no parking mention in either', async () => {
+    const yes = await readReferenceConcert();
+    assert.ok((await buildPoster(yes, 'es', OPTS)).html.includes('34-43 93rd St, Queens (con estacionamiento)</p>'));
+    const no = await readReferenceConcert();
+    no.parking = false;
+    delete no.es.parkingNote;
+    const enNo = (await buildPoster(no, 'color', OPTS)).html;
+    assert.ok(enNo.includes('34-43 93rd St, Jackson Heights</p>'));
+    assert.ok(!enNo.includes('parking available'), 'no English parking note when parking is false');
+    const esNo = (await buildPoster(no, 'es', OPTS)).html;
+    assert.ok(esNo.includes('34-43 93rd St, Queens</p>'));
+    assert.ok(!esNo.includes('estacionamiento'), 'no Spanish parking note when parking is false');
   });
 
-  test('lang "es" is refused outside the Duo online poster (Solo, or print) instead of printing mixed languages', async () => {
-    const es = duoConcert({ lang: 'es', doors: 'Puertas 7:00 PM' });
-    await assert.rejects(buildPoster(es, 'print', OPTS), /lang "es" is only set up for the Duo online \(color\) poster, not Duo print/);
-    const solo = { ...es, people: [es.people[0]] };
-    await assert.rejects(buildPoster(solo, 'color', OPTS), /not Solo color/);
+  test('parking must be given as true or false: a missing or non-boolean value is refused, and the message says to ask', async () => {
+    const { parking, ...noParking } = duoConcert();
+    await assert.rejects(validateConcert(noParking, OPTS), /"parking" must be true or false\. Ask the user/);
+    await assert.rejects(validateConcert(duoConcert({ parking: 'yes' }), OPTS), /"parking" must be true or false/);
+  });
+
+  test('a Spanish poster with no es block is refused, and the message tells Claude to translate at intake', async () => {
+    const { es, ...noEs } = duoConcert();
+    await assert.rejects(buildPoster(noEs, 'es', OPTS), /no "es" block[\s\S]*Translate it at intake/);
+  });
+
+  test('the English poster never asks for the es block', async () => {
+    const { es, ...noEs } = duoConcert();
+    await assert.doesNotReject(buildPoster(noEs, 'color', OPTS));
+  });
+
+  test('the Spanish works need a title per work, a tag per tagged work, and the same count as "works"', async () => {
+    const short = duoConcert();
+    short.es.works = short.es.works.slice(0, 3);
+    await assert.rejects(validateConcert(short, { ...OPTS, lang: 'es' }), /es\.works must list 4 translated works/);
+    const tagged = duoConcert({ works: [{ composer: 'Michael A. Lee', work: 'Cognōscent', tag: 'World Premiere' }, ...WORKS4.slice(1)] });
+    tagged.es.works = tagged.es.works.map((w) => ({ work: w.work }));
+    await assert.rejects(validateConcert(tagged, { ...OPTS, lang: 'es' }), /es\.works\[0\]\.tag must translate the tag "World Premiere"/);
+  });
+
+  test('the Spanish parking note is required with parking true and refused with parking false', async () => {
+    const noNote = duoConcert();
+    delete noNote.es.parkingNote;
+    await assert.rejects(validateConcert(noNote, { ...OPTS, lang: 'es' }), /es\.parkingNote is required when parking is true/);
+    const stray = duoConcert({ parking: false });
+    await assert.rejects(validateConcert(stray, { ...OPTS, lang: 'es' }), /es\.parkingNote must be absent when parking is false/);
+  });
+
+  test('the conductor title: "Artistic Director" is in the table; another title needs es.conductorTitle (no guessing at gender)', async () => {
+    const assistant = duoConcert({ people: [
+      { name: 'Wenqi Li', role: 'Assistant Conductor', photo: 'assets/photos/alex-wen.jpg' },
+      { name: 'Nicholas Pappone', role: 'Violin', photo: 'assets/photos/nicholas-pappone.jpeg' },
+    ] });
+    await assert.rejects(validateConcert(assistant, { ...OPTS, lang: 'es' }), /conductor title "Assistant Conductor" has no Spanish entry: add es\.conductorTitle/);
+    assistant.es.conductorTitle = 'Director Asistente';
+    const out = await validateConcert(assistant, { ...OPTS, lang: 'es' });
+    assert.equal(out.people[0].role, 'Director Asistente');
+  });
+});
+
+describe('Spanish instrument table (soloist role on the Spanish poster)', () => {
+  // Why: the soloist's instrument is printed under the name. An English word left there on the Spanish poster is
+  // wrong, and an instrument with no entry must stop the run, not pass through.
+  const withInstrument = (instrument) => duoConcert({ people: [
+    { name: 'Alex Wen', role: 'Artistic Director', photo: 'assets/photos/alex-wen.jpg' },
+    { name: 'Nicholas Pappone', role: instrument, photo: 'assets/photos/nicholas-pappone.jpeg' },
+  ] });
+
+  test('several instruments map to their Spanish names, and the lookup ignores case', async () => {
+    for (const [en, es] of [
+      ['Violin', 'Violín'], ['cello', 'Violonchelo'], ['DOUBLE BASS', 'Contrabajo'], ['French Horn', 'Trompa'],
+      ['Mezzo-soprano', 'Mezzosoprano'], ['english horn', 'Corno inglés'], ['Bass Clarinet', 'Clarinete bajo'], ['Timpani', 'Timbales'],
+    ]) {
+      const out = await validateConcert(withInstrument(en), { ...OPTS, lang: 'es' });
+      assert.equal(out.people[1].role, es, `${en} -> ${es}`);
+    }
+  });
+
+  test('an instrument with no entry is refused, and the message names it and asks the user', async () => {
+    await assert.rejects(validateConcert(withInstrument('Ukulele'), { ...OPTS, lang: 'es' }),
+      /soloist instrument "Ukulele" \(Nicholas Pappone\) has no Spanish entry: ask the user for the Spanish name/);
+  });
+
+  test('every table entry is a non-empty Spanish string (a blank entry would print an empty role)', () => {
+    for (const [k, v] of Object.entries(INSTRUMENTS_ES)) {
+      assert.equal(k, k.toLowerCase(), `key ${k} must be lower case`);
+      assert.ok(v.trim().length > 0, `${k} has a Spanish name`);
+    }
+  });
+});
+
+describe('the Spanish poster fills all three online templates', () => {
+  test('Solo, Duo and Trio Spanish posters carry the same Spanish labels and ticketing, and no English copy', async () => {
+    for (const variant of ['Solo', 'Duo', 'Trio']) {
+      const { html, variant: v } = await buildPoster(mp.skillFixture(await readReferenceConcert(), variant), 'es', OPTS);
+      assert.equal(v, variant);
+      for (const s of [`>${esc('Cuándo')}</h5>`, `>${esc('Dónde')}</h5>`, 'Entrada Gratuita', 'Puertas 7:00 PM', 'Presenta</div>', '>Donar &rarr;</div>']) {
+        assert.ok(html.includes(s), `${variant}: ${s}`);
+      }
+      for (const s of ['>When</h5>', 'Free Admission', 'Presents', 'Donate &rarr;']) {
+        assert.ok(!html.includes(s), `${variant} must not show "${s}"`);
+      }
+    }
+  });
+});
+
+describe('a run writes only its own files (English and Spanish can share one folder)', () => {
+  // Why: the default folder holds the English poster. A Spanish run must never delete or replace the English files
+  // (and the reverse), so the folder can be shared. The run writes exactly its own names and leaves the rest.
+  test('writing the Spanish poster leaves the English files and any other file in place, and the reverse', async () => {
+    const dir = path.join(FIX, 'shared-folder');
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'keep-me.txt'), 'other file');
+    const c = await readReferenceConcert();
+    await mp.writePoster(c, 'es', { outDir: dir, scale: 1, allowPast: true });
+    const esPng = await readFile(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online_ES.png'));
+    assert.ok(existsSync(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online_ES.pdf')), 'the Spanish PDF is written');
+    assert.equal(existsSync(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Web_ES.png')), false, 'no Spanish Web PNG');
+    await mp.writePoster(c, 'color', { outDir: dir, scale: 1, allowPast: true });
+    assert.ok(existsSync(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online.png')), 'the English PNG is written');
+    assert.ok(existsSync(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Web.png')), 'the English Web PNG is written');
+    assert.deepEqual(await readFile(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online_ES.png')), esPng, 'the English run leaves the Spanish PNG as it was');
+    assert.equal(await readFile(path.join(dir, 'keep-me.txt'), 'utf8'), 'other file', 'a file the run did not write is kept');
   });
 });
 
@@ -1041,18 +1139,18 @@ describe('poster PNG resolution: pHYs follows the sheet size and the --scale', (
   });
 });
 
-describe('default CLI run writes the online poster AND the pure-black print poster (8.5 x 11, PDF + PNG each)', () => {
+describe('default CLI run writes the English and Spanish online posters AND the pure-black print poster (8.5 x 11, PDF + PNG each)', () => {
   const out = path.join(REPO, 'pr', `_test-default-${process.pid}`);
   after(() => rm(out, { recursive: true, force: true }));
   test('file set, sizes, and every bw text/rule pixel is #000 with no color', async () => {
     const { stdout } = await execFileP(process.execPath, [path.join(HERE, 'make-poster.mjs'), '--data', path.join(HERE, 'concert.2026-12-09.json'), '--out', out, '--allow-past'],
       { maxBuffer: 16 * 1024 * 1024 });
     const res = JSON.parse(stdout);
-    assert.deepEqual(res.posters.map((p) => p.style), ['color', 'bw']);
-    for (const f of ['Online', 'Print-BW']) {
+    assert.deepEqual(res.posters.map((p) => p.style), ['color', 'es', 'bw']);
+    for (const f of ['Online', 'Online_ES', 'Print-BW']) {
       for (const ext of ['png', 'pdf']) assert.ok(existsSync(path.join(out, `JHO_2026-12-09_Poster-Duo_${f}.${ext}`)), `${f}.${ext} missing`);
     }
-    const bw = res.posters[1];
+    const bw = res.posters[2];
     assert.equal(bw.pdf.pages, 1);
     assert.equal(bw.pdf.widthPt, 612);
     assert.equal(bw.pdf.heightPt, 792);
@@ -1093,6 +1191,133 @@ describe('default CLI run writes the online poster AND the pure-black print post
     assert.ok(buf.length < 700 * 1024, `Web PNG is ${buf.length} bytes; the event page needs it under 700 KB`);
     assert.equal(res.posters[0].web.width, 1000);
     assert.equal(res.posters[0].web.bytes, buf.length, 'the CLI reports the bytes it wrote');
-    assert.equal(res.posters[1].web, undefined, 'the Print-BW run must not write a Web PNG');
+    assert.equal(res.posters[1].web, undefined, 'the Spanish run must not write a Web PNG');
+    assert.equal(existsSync(path.join(out, 'JHO_2026-12-09_Poster-Duo_Web_ES.png')), false, 'no Spanish Web file');
+    assert.equal(res.posters[2].web, undefined, 'the Print-BW run must not write a Web PNG');
+  });
+});
+
+describe('Spanish copy: malformed entries and prototype keys are refused as data, never a TypeError', () => {
+  // Why: a bad concert must come back as a list of problems to fix. "constructor" and "__proto__" must not find
+  // Object.prototype members, or a poster would print "function Object()" in a name or label.
+  test('null works and null people give validation errors, not a TypeError', async () => {
+    for (const bad of [
+      { ...duoConcert(), works: [null] },
+      { ...duoConcert(), people: [null, duoConcert().people[1]] },
+    ]) {
+      await assert.rejects(validateConcert(bad, { ...OPTS, lang: 'es' }), (e) => {
+        assert.match(e.message, /invalid concert data/);
+        assert.notEqual(e.name, 'TypeError');
+        return true;
+      });
+    }
+  });
+
+  test('es.conductorTitle must be a non-empty string with no leading or trailing spaces', async () => {
+    for (const bad of ['', '   ', ' Director Asistente', 'Director Asistente ']) {
+      const c = duoConcert();
+      c.es.conductorTitle = bad;
+      await assert.rejects(validateConcert(c, { ...OPTS, lang: 'es' }), /es\.conductorTitle, if given, must be a non-empty Spanish string/, JSON.stringify(bad));
+    }
+  });
+
+  test('"constructor" as a soloist instrument, as a conductor title, or as a dayname is refused', async () => {
+    const asInstrument = duoConcert({ people: [duoConcert().people[0], { name: 'Nicholas Pappone', role: 'constructor', photo: 'assets/photos/nicholas-pappone.jpeg' }] });
+    await assert.rejects(validateConcert(asInstrument, { ...OPTS, lang: 'es' }), /soloist instrument "constructor" \(Nicholas Pappone\) has no Spanish entry/);
+    const asTitle = duoConcert({ people: [{ name: 'Alex Wen', role: 'constructor', photo: 'assets/photos/alex-wen.jpg' }, duoConcert().people[1]] });
+    await assert.rejects(validateConcert(asTitle, { ...OPTS, lang: 'es' }), /conductor title "constructor" has no Spanish entry/);
+    await assert.rejects(validateConcert(duoConcert({ dayname: 'constructor' }), OPTS), /dayname 'constructor' is not a weekday name/);
+  });
+
+  test('"--style" values that are prototype keys are refused before anything is built', async () => {
+    for (const style of ['constructor', '__proto__', 'toString']) {
+      await assert.rejects(buildPoster(await readReferenceConcert(), style, OPTS), /--style must be one of color, es, print, bw/, style);
+    }
+  });
+
+  test('"Bass" alone is refused with the ambiguity hint; "Double Bass" and "Bass Voice" are the two entries', async () => {
+    const withRole = (role) => duoConcert({ people: [{ name: 'Alex Wen', role: 'Artistic Director', photo: 'assets/photos/alex-wen.jpg' }, { name: 'Nicholas Pappone', role, photo: 'assets/photos/nicholas-pappone.jpeg' }] });
+    await assert.rejects(validateConcert(withRole('Bass'), { ...OPTS, lang: 'es' }), /"Bass" is ambiguous.*Double Bass.*Bass Voice/);
+    assert.equal((await validateConcert(withRole('Double Bass'), { ...OPTS, lang: 'es' })).people[1].role, 'Contrabajo');
+    assert.equal((await validateConcert(withRole('Bass Voice'), { ...OPTS, lang: 'es' })).people[1].role, 'Bajo');
+    assert.equal(Object.hasOwn(INSTRUMENTS_ES, 'bass'), false, 'no bare "bass" entry');
+  });
+});
+
+describe('a default run with a bad Spanish block writes nothing (every style is checked before the first write)', () => {
+  // Why: the default run writes English, then Spanish, then bw. A concert with no es block used to fail at the
+  // Spanish step after the English files were written, leaving the set half done.
+  const out = path.join(REPO, 'pr', `_test-partial-${process.pid}`);
+  after(() => rm(out, { recursive: true, force: true }));
+
+  test('the default run with no es block fails before any file is written, and the folder is not created', async () => {
+    const { es, ...noEs } = await readReferenceConcert();
+    const file = path.join(FIX, 'no-es.json');
+    await writeFile(file, JSON.stringify(noEs));
+    await assert.rejects(execFileP(process.execPath, [path.join(HERE, 'make-poster.mjs'), '--data', file, '--out', out, '--allow-past']), (e) => {
+      assert.equal(e.code, 1);
+      assert.match(e.stderr, /no "es" block/);
+      return true;
+    });
+    assert.equal(existsSync(out), false, 'nothing was written');
+  });
+
+  test('the May baseline still builds English-only (--style color,bw has no es block to find)', async () => {
+    const may = JSON.parse(await readFile(path.join(HERE, 'concert.2026-05-20.json'), 'utf8'));
+    assert.equal(may.es, undefined);
+    await buildPoster(may, 'color', { allowPast: true });
+    await buildPoster(may, 'bw', { allowPast: true });
+  });
+});
+
+describe('English first, then Spanish: the English bytes do not change', () => {
+  // Why: the English poster is the one that already went out. Writing the Spanish poster into the same folder
+  // afterwards must leave its PNG exactly as it was (the PDF carries a timestamp, so only the PNG is compared).
+  test('color then es in one folder: the English PNG bytes are the same after the Spanish run', async () => {
+    const dir = path.join(FIX, 'english-first');
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    const c = await readReferenceConcert();
+    await mp.writePoster(c, 'color', { outDir: dir, scale: 1, allowPast: true });
+    const en = await readFile(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online.png'));
+    await mp.writePoster(c, 'es', { outDir: dir, scale: 1, allowPast: true });
+    assert.deepEqual(await readFile(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online.png')), en);
+    assert.ok(existsSync(path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online_ES.png')), 'the Spanish PNG is written');
+  });
+});
+
+describe('an English-only run warns when a Spanish poster in the folder is older than the concert JSON', () => {
+  // Why: the English run does not touch the _ES files, so a Spanish poster made from an earlier version of the concert
+  // can survive a re-run. The warning says to run the default run, which regenerates both.
+  test('a stale _ES file is named on stderr; a fresh one is not', async () => {
+    const dir = path.join(FIX, 'stale-folder');
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    const data = path.join(HERE, 'concert.2026-12-09.json');
+    const es = path.join(dir, 'JHO_2026-12-09_Poster-Duo_Online_ES.png');
+    await writeFile(es, 'old');
+    const old = new Date('2000-01-01');
+    await utimes(es, old, old);
+    const args = [path.join(HERE, 'make-poster.mjs'), '--data', data, '--style', 'color', '--out', dir, '--allow-past'];
+    const stale = await execFileP(process.execPath, args, { maxBuffer: 16 * 1024 * 1024 });
+    assert.match(stale.stderr, /JHO_2026-12-09_Poster-Duo_Online_ES\.png is older than concert\.2026-12-09\.json/);
+    const future = new Date(Date.now() + 3600 * 1000);
+    await utimes(es, future, future);
+    const fresh = await execFileP(process.execPath, args, { maxBuffer: 16 * 1024 * 1024 });
+    assert.doesNotMatch(fresh.stderr, /is older than/);
+  });
+});
+
+describe('hidden alt text follows the language', () => {
+  // Why: screen readers read alt text aloud. English alt text on the Spanish poster is an English leak.
+  test('the Spanish poster has Spanish alt text for the seal and the QR; the English poster keeps its English alt', async () => {
+    const es = await buildPoster(await readReferenceConcert(), 'es', OPTS);
+    assert.ok(es.html.includes(`alt="${esc('Sello con grifo de Jackson Heights Orchestra')}"`));
+    assert.ok(es.html.includes(`alt="${esc('Escanear para donar')}"`));
+    assert.ok(!es.html.includes('alt="Scan to donate"'));
+    assert.ok(!es.html.includes('alt="Jackson Heights Orchestra griffin seal"'));
+    const en = await buildPoster(await readReferenceConcert(), 'color', OPTS);
+    assert.ok(en.html.includes('alt="Scan to donate"'));
+    assert.ok(en.html.includes('alt="Jackson Heights Orchestra griffin seal"'));
   });
 });

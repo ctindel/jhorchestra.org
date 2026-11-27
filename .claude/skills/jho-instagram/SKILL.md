@@ -61,7 +61,7 @@ uses the same validator (`validateConcert` from `make-poster.mjs`), so the same 
 ### What comes from the JSON, and what does not
 
 - From the JSON: title, works (composer, work, tag), people (name, role, photo), dayname, date,
-  time, venue, address, iso.
+  time, venue, address, parking, iso.
 - Fixed copy, from `design-system/CLAUDE.md`, never from the JSON:
   - Presenter line: "The Jackson Heights Beautification Group Presents"
   - "Free Admission" / "$20 Suggested Donation"
@@ -127,8 +127,9 @@ uses the same validator (`validateConcert` from `make-poster.mjs`), so the same 
 6. **Kit alignment in `IGBrand`.** The wordmark is centred (the kit passes `alignItems: center`).
    The brand's own stacked lockup is flush-left (`Wordmark.jsx`). The kit's choice is kept.
 7. **Story venue line.** The kit's `StoryArtistSpotlight` hard-codes "Trinity Lutheran Church,
-   Astoria". This skill uses `venue · address` from the JSON, matching `StoryConcert`. The address
-   includes "(parking available)".
+   Astoria". This skill uses `venue · address` from the JSON, matching `StoryConcert`. The address is the
+   printed address line from the poster code (`addressLine`): the street address and city, plus "(parking available)"
+   only when `parking` is true. Set `parking` in the JSON; it is never assumed.
 8. **"Learn more" / "Read the notes" have no arrow.** The readme says forward CTAs take `→`. The
    kit's buttons do not. The kit is kept.
 9. **Corner radius is removed from the export** (see How it is built). The kit's tile still has it.

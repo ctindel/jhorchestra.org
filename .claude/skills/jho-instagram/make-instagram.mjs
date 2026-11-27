@@ -160,7 +160,7 @@ function igConcert(c, dsp) {
   </div>
 </div>
 <div style="${css({ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 28, paddingTop: 12, borderTop: '2px solid var(--jho-ink)' })}">
-  ${[['When', `${c.dayname} · ${c.date}`, c.time], ['Where', c.venue, c.address]].map(([h, a, b]) => `<div>
+  ${[['When', `${c.dayname} · ${c.date}`, c.time], ['Where', c.venue, c.addressLine]].map(([h, a, b]) => `<div>
     <h5 style="${css({ margin: '0 0 4px', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.22em',
         color: 'var(--jho-tandoor)', fontWeight: 700 })}">${h}</h5>
     <strong style="${css({ display: 'block', fontFamily: 'var(--jho-font-display)', fontWeight: 800, fontSize: 18,
@@ -272,7 +272,7 @@ function storyConcert(c, dsp) {
     </div>`).join('')}
   </div>
 </div>
-${storyTerms(`${c.dayname} · ${c.date} · ${c.time}`, `${esc(c.venue)} · ${esc(c.address)}`)}
+${storyTerms(`${c.dayname} · ${c.date} · ${c.time}`, `${esc(c.venue)} · ${esc(c.addressLine)}`)}
   <span style="${css({ ...PILL, background: 'var(--jho-tandoor)', color: 'var(--jho-paper)' })}">Learn more</span>
 </div>`;
   return artboard(STORY, { ...STORY_BASE, background: 'var(--jho-paper)', color: 'var(--jho-ink)' }, inner);
@@ -304,7 +304,7 @@ function storyArtistSpotlight(c, dsp, premiere) {
     A new work, <em style="${css({ fontStyle: 'italic', fontWeight: 500, color: 'var(--jho-tandoor)' })}">${esc(premiere.work)}</em>, premieres ${esc(c.date)}.
   </div>
 </div>
-${storyTerms(`${c.dayname.slice(0, 3)} · ${c.date} · ${c.time}`, `${esc(c.venue)} · ${esc(c.address)}`)}
+${storyTerms(`${c.dayname.slice(0, 3)} · ${c.date} · ${c.time}`, `${esc(c.venue)} · ${esc(c.addressLine)}`)}
   <span style="${css({ ...PILL, background: 'var(--jho-tandoor)', color: 'var(--jho-paper)' })}">Read the notes</span>
 </div>`;
   // Tighter than the shared story base (top/bottom padding 36 to 28, block gap 16 to 12), as igConcert was,

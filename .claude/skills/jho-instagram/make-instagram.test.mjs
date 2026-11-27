@@ -34,6 +34,7 @@ const tagged = (index) => ({
   doors: 'Doors 7:00 PM',
   venue: 'Blessed Sacrament Church',
   address: '34-43 93rd St, Jackson Heights',
+  parking: true,
   works: [0, 1, 2].map((i) => ({ composer: `Composer ${i}`, work: `Work ${i}`, ...(i === index ? { tag: 'Premiere' } : {}) })),
   conductor: { name: 'Alex Wen' },
   soloists: [{ name: 'Nicholas Pappone', instrument: 'Violin' }],
@@ -236,5 +237,19 @@ describe('renderInstagramSet(): rendered output, in a real browser', () => {
     assert.ok(!spot.html.includes('undefined'), 'spotlight has "undefined" in it');
     assert.match(spot.html, new RegExp(`A new work, <em[^>]*>${esc('The Magic Flute — Overture')}</em>, premieres December 9\\.`));
     assert.match(spot.html, />World Premiere</, 'eyebrow is the tag text');
+  });
+});
+
+describe("the Instagram graphics' address follows the parking flag", () => {
+  // Why: the poster prints "(parking available)" only when parking is true. The Instagram graphics must say the same:
+  // a parking note on a post for a venue with no parking, or none where there is parking, misinforms followers.
+  test('parking true shows the note on a graphic; parking false shows no parking note on any graphic', async () => {
+    const yes = await prepareConcert(await DEC9(), { today: TODAY });
+    assert.equal(yes.addressLine, '34-43 93rd St, Jackson Heights (parking available)');
+    assert.ok(buildGraphics(yes, '..').graphics.some((g) => g.html.includes('(parking available)')), 'a graphic shows the note');
+    const no = await prepareConcert({ ...(await DEC9()), parking: false }, { today: TODAY });
+    const graphics = buildGraphics(no, '..').graphics;
+    assert.ok(graphics.some((g) => g.html.includes('34-43 93rd St, Jackson Heights')), 'the street address still shows');
+    assert.ok(graphics.every((g) => !g.html.includes('parking available')), 'no graphic says parking is available');
   });
 });
