@@ -175,6 +175,7 @@ baseline.
 | `time`, `doors` | `7:30 PM`, `Doors 7:00 PM` | |
 | `venue`, `address` | `Trinity Lutheran Church`, `31-18 37th St, Astoria (parking available)` | |
 | `iso` | `2026-05-20` | Used in file names. YYYY-MM-DD |
+| `lang` | `es` | Optional, default English. `es` on the Duo online (color) poster only. Translates the fixed labels, presenter, date line, admission lines and title conjunction (`y`) from `COPY` in `skill-templates.mjs`. Doors must read `Puertas 7:00 PM`. Concert text (blurb, works, names, venue, address) is taken as typed from the JSON. Any other variant or style is an error. Output names get an `_ES` suffix. Use a separate `--out` folder: the Spanish JSON has the same `iso`, so the default folder is the English poster's |
 | `works` | 1 to `MAX_WORKS` (Solo 6, Duo 4, Trio 4) of `{composer, work, tag?}` | `tag` is optional. Without it the row shows no tag. See "Works per template" |
 | `conductor`, `soloists` | roster format, see "Standing roster" | Preferred. Names are looked up in `roster.json` |
 | `people` | explicit: conductor first, then soloists; each `{name, role, photo}` | Older format, still accepted. Cannot be combined with `conductor`/`soloists`. `photo` is a path under `design-system/` |

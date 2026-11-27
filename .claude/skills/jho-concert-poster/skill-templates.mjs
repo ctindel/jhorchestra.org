@@ -47,6 +47,25 @@ export const SKILL_TEMPLATES = {
 /** People per variant: conductor plus this many soloists. */
 export const PEOPLE_FOR_VARIANT = { Solo: 1, Duo: 2, Trio: 3 };
 
+/**
+ * Copy for `lang` ("en" is the default, "es" is Spanish). Only the date line and the two ticketing lines
+ * are translated, and only on the Duo online poster (see buildPoster). Everything else stays English.
+ */
+export const COPY = {
+  en: {
+    presenter: 'The Jackson Heights Beautification Group Presents', label_when: 'When', label_where: 'Where', donate: 'Donate',
+    admission: 'Free Admission', suggested: '$20 Suggested Donation', title_join: ' & ',
+  },
+  es: {
+    presenter: 'Jackson Heights Beautification Group Presenta', label_when: 'Cuándo', label_where: 'Dónde', donate: 'Donar',
+    title_join: ' y ',
+    admission: 'Entrada Gratuita',
+    suggested: 'Donación Sugerida de $20',
+    weekdays: { Sunday: 'Domingo', Monday: 'Lunes', Tuesday: 'Martes', Wednesday: 'Miércoles', Thursday: 'Jueves', Friday: 'Viernes', Saturday: 'Sábado' },
+    months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  },
+};
+
 /** Entry for a variant and style, or null when the design-system template is used. */
 export function skillTemplateFor(variant, style) {
   const entry = SKILL_TEMPLATES[`${variant}/${style}`];
@@ -86,21 +105,34 @@ export function photoSrc(photo) {
 
 /**
  * Title markup. "Masks & Revelations" sets the part from the first " & " on in italic,
- * as the Dec 2026 reference does. A title with no " & " is set upright in one run.
+ * as the Dec 2026 reference does. `join` is the conjunction that starts the italic part (" y " in Spanish).
+ * A title with no `join` is set upright in one run.
  */
-export function titleHtml(title) {
-  const i = title.indexOf(' & ');
+export function titleHtml(title, join = ' & ') {
+  const i = title.indexOf(join);
   if (i <= 0) return esc(title);
   return `${esc(title.slice(0, i))} <em>${esc(title.slice(i + 1))}</em>`;
+}
+
+/**
+ * The When line. English is the concert's dayname and date as given ("Wednesday · December 9"). Spanish is
+ * "Miércoles · 9 de diciembre": the weekday name and day-of-month first, then "de", then the lowercase month. dayname
+ * is always set by validateConcert (derived from iso when absent), and the day and month come from iso.
+ */
+function whenLine(c) {
+  if (c.lang !== 'es') return `${esc(c.dayname)} &middot; ${esc(c.date)}`;
+  const day = Number(c.iso.slice(8, 10));
+  const month = COPY.es.months[Number(c.iso.slice(5, 7)) - 1];
+  return `${esc(COPY.es.weekdays[c.dayname])} &middot; ${day} de ${esc(month)}`;
 }
 
 /** Slots every variant has: the programme text, the When/Where lines and the conductor. */
 function commonValues(c) {
   const cond = c.people[0];
   return {
-    title_html: titleHtml(c.title),
+    title_html: titleHtml(c.title, COPY[c.lang === 'es' ? 'es' : 'en'].title_join),
     blurb: esc(c.blurb),
-    when: `${esc(c.dayname)} &middot; ${esc(c.date)}`,
+    when: whenLine(c),
     time_line: `${esc(c.time)} &middot; ${esc(c.doors)}`,
     venue: esc(c.venue),
     address: esc(c.address),
@@ -124,9 +156,19 @@ export function soloValues(c) {
   return commonValues(c);
 }
 
-/** Slot values for a Duo concert (conductor first, then one soloist). */
+/** Slot values for a Duo concert (conductor first, then one soloist), with the ticketing lines in c.lang. */
 export function duoValues(c) {
-  return { ...commonValues(c), ...personValues('soloist', c.people[1]) };
+  const copy = COPY[c.lang === 'es' ? 'es' : 'en'];
+  return {
+    ...commonValues(c),
+    ...personValues('soloist', c.people[1]),
+    admission: esc(copy.admission),
+    suggested: esc(copy.suggested),
+    presenter: esc(copy.presenter),
+    label_when: esc(copy.label_when),
+    label_where: esc(copy.label_where),
+    donate: esc(copy.donate),
+  };
 }
 
 /** Slot values for a Trio concert (conductor, then two soloists). */

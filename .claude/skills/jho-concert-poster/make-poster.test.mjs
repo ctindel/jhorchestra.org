@@ -354,6 +354,87 @@ describe('Duo online routing (skill-owned template)', () => {
   });
 });
 
+describe('Spanish (lang "es") Duo online copy', () => {
+  // Why: a Spanish poster that still shows an English date or ticketing line tells the public the wrong thing
+  // about the price and the day. The English poster must keep its copy exactly.
+  // The Spanish concert file is the deliverable, so the copy is checked against it, not a stand-in.
+  const readSpanishConcert = async () => JSON.parse(await readFile(path.join(HERE, 'concert.2026-12-09.es.json'), 'utf8'));
+
+  test('the Spanish poster shows the Spanish date line and ticketing, and no English date or ticketing', async () => {
+    const c = { ...await readReferenceConcert(), lang: 'es', doors: 'Puertas 7:00 PM' };
+    const { html } = await buildPoster(c, 'color', OPTS);
+    assert.ok(html.includes(`${esc('Miércoles')} &middot; 9 de diciembre`), 'the When line is "Miércoles · 9 de diciembre"');
+    assert.ok(html.includes(`>${esc('Entrada Gratuita')}</div>`), 'admission reads "Entrada Gratuita"');
+    assert.ok(html.includes(`>${esc('Donación Sugerida de $20')}</div>`), 'suggested donation reads "Donación Sugerida de $20"');
+    assert.ok(!html.includes('Wednesday'), 'no English weekday');
+    assert.ok(!html.includes('December'), 'no English month');
+    assert.ok(!html.includes('Free Admission'), 'no English admission');
+    assert.ok(!html.includes('Suggested Donation'), 'no English suggested donation');
+    assert.ok(!html.includes('[['), 'every slot is filled');
+  });
+
+  test('the Spanish concert file fills every fixed label, the title, and the concert copy in Spanish', async () => {
+    const { html, concert } = await buildPoster(await readSpanishConcert(), 'color', OPTS);
+    assert.equal(concert.people[0].role, 'Director Artístico', 'the conductor title is the ES override, not the roster title');
+    assert.equal(concert.people[1].role, 'Violín', 'the soloist role is the ES instrument');
+    for (const s of [
+      `>${esc('Cuándo')}</h5>`, `>${esc('Dónde')}</h5>`,
+      `>${esc('Jackson Heights Beautification Group Presenta')}</div>`,
+      `>${esc('Donar')} &rarr;</div>`,
+      `${esc('7:30 PM')} &middot; ${esc('Puertas 7:00 PM')}</p>`,
+      `${esc('Máscaras')} <em>${esc('y Revelaciones')}</em>`,
+      `>${esc('Misterio, celebración, anhelo y renovación.')}</p>`,
+      `>${esc('La flauta mágica — Obertura')}</span>`,
+      `>${esc('Sinfonía n.º 1')}</span>`,
+      `>${esc('Director Artístico')}</span>`,
+      `>${esc('Violín')}</span>`,
+      `>${esc('Bal Masqué')}</span>`, `>${esc('Poème')}</span>`,
+    ]) {
+      assert.ok(html.includes(s), `Spanish text present: ${s}`);
+    }
+    for (const s of [
+      '>When</h5>', '>Where</h5>', 'Presents', '>Donate', 'Doors 7:00', 'Masks', 'Revelations', 'Mystery,',
+      'Magic Flute', 'Symphony No. 1', 'Artistic Director', '>Violin<', 'parking available', 'Free Admission',
+    ]) {
+      assert.ok(!html.includes(s), `English text absent: ${s}`);
+    }
+    assert.ok(html.includes('>Mozart</div>'), 'the composer stays Mozart');
+    assert.ok(!html.includes('[['), 'every slot is filled');
+  });
+
+  test('the Spanish title italicises from " y " (the Spanish conjunction), as the English title does from " & "', () => {
+    assert.equal(titleHtml('Máscaras y Revelaciones', ' y '), `${esc('Máscaras')} <em>${esc('y Revelaciones')}</em>`);
+    assert.equal(titleHtml('Masks & Revelations'), 'Masks <em>&amp; Revelations</em>', 'English keeps " & "');
+  });
+
+  test('Spanish doors must read "Puertas"; an English "Doors" time is refused with lang es', async () => {
+    await assert.rejects(validateConcert(duoConcert({ lang: 'es', doors: 'Doors 7:00 PM' }), OPTS), /"doors" must look like "Puertas 7:00 PM"/);
+    const ok = await validateConcert(duoConcert({ lang: 'es', doors: 'Puertas 7:00 PM' }), OPTS);
+    assert.equal(ok.doors, 'Puertas 7:00 PM');
+  });
+
+  test('the English poster keeps its English ticketing, labels, presenter and date (lang defaults to English)', async () => {
+    const { html } = await buildPoster(await readReferenceConcert(), 'color', OPTS);
+    assert.ok(html.includes('>Free Admission</div>'));
+    assert.ok(html.includes(`>$20 Suggested Donation</div>`));
+    assert.ok(html.includes('Wednesday &middot; December 9'));
+    assert.ok(html.includes('>When</h5>') && html.includes('>Where</h5>'));
+    assert.ok(html.includes('>The Jackson Heights Beautification Group Presents</div>'));
+    assert.ok(html.includes('>Donate &rarr;</div>'));
+  });
+
+  test('an unknown lang is refused, naming the allowed values', async () => {
+    await assert.rejects(validateConcert(duoConcert({ lang: 'fr' }), OPTS), /"lang", if given, must be "en" or "es", got "fr"/);
+  });
+
+  test('lang "es" is refused outside the Duo online poster (Solo, or print) instead of printing mixed languages', async () => {
+    const es = duoConcert({ lang: 'es', doors: 'Puertas 7:00 PM' });
+    await assert.rejects(buildPoster(es, 'print', OPTS), /lang "es" is only set up for the Duo online \(color\) poster, not Duo print/);
+    const solo = { ...es, people: [es.people[0]] };
+    await assert.rejects(buildPoster(solo, 'color', OPTS), /not Solo color/);
+  });
+});
+
 describe('Duo online fill (reference layout)', () => {
   test('the Dec 2026 reference concert fills with the italic title part, the When line and the roster title', async () => {
     const { html, concert } = await buildPoster(await readReferenceConcert(), 'color', OPTS);

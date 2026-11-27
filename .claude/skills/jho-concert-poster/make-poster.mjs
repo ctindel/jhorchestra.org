@@ -76,6 +76,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
 const TIME_RE = /^(1[0-2]|0?[1-9]):[0-5]\d (AM|PM)$/;
 const DOORS_RE = /^Doors (1[0-2]|0?[1-9]):[0-5]\d (AM|PM)$/;
+const DOORS_ES_RE = /^Puertas (1[0-2]|0?[1-9]):[0-5]\d (AM|PM)$/;
 
 /**
  * Today as YYYY-MM-DD in New York, where the poster's venue is. The machine's own zone is not
@@ -228,11 +229,13 @@ export async function validateConcert(c, { today = todayInNewYork(), allowPast =
   for (const k of ['dayname', 'date']) {
     if (c[k] !== undefined && (typeof c[k] !== 'string' || !c[k].trim())) problems.push(`"${k}", if given, must be a non-empty string`);
   }
+  if (c.lang !== undefined && c.lang !== 'en' && c.lang !== 'es') problems.push(`"lang", if given, must be "en" or "es", got ${JSON.stringify(c.lang)}`);
   if (typeof c.time === 'string' && c.time.trim() && !TIME_RE.test(c.time)) {
     problems.push(`"time" must look like "7:30 PM", got "${c.time}"`);
   }
-  if (typeof c.doors === 'string' && c.doors.trim() && !DOORS_RE.test(c.doors)) {
-    problems.push(`"doors" must look like "Doors 7:00 PM", got "${c.doors}"`);
+  const es = c.lang === 'es';
+  if (typeof c.doors === 'string' && c.doors.trim() && !(es ? DOORS_ES_RE : DOORS_RE).test(c.doors)) {
+    problems.push(`"doors" must look like "${es ? 'Puertas' : 'Doors'} 7:00 PM", got "${c.doors}"`);
   }
 
   const nPeople = Array.isArray(c.people) ? c.people.length : 0;
@@ -474,6 +477,10 @@ export async function buildPoster(concert, style, opts = {}) {
   const resolved = await resolvePeople(concert, opts.roster ?? await loadRoster());
   const c = await validateConcert(resolved, opts);
   const variant = VARIANTS[c.people.length];
+  // Only the Duo online poster has Spanish copy (date and ticketing). Anything else would print a mix of languages.
+  if (c.lang === 'es' && !(variant === 'Duo' && style === 'color')) {
+    throw new Error(`lang "es" is only set up for the Duo online (color) poster, not ${variant} ${style}`);
+  }
   const skill = skillTemplateFor(variant, style);
   if (skill) {
     const src = await loadSkillSource(skill);
@@ -635,7 +642,9 @@ export async function layoutAssertion(page) {
 export async function writePoster(concert, style, { outDir, scale = 3, allowPast = false, today, roster } = {}) {
   const { html, variant, pagePath, concert: c } = await buildPoster(concert, style, { allowPast, today, roster });
   const dir = await resolveOutDir(outDir ?? concertOutDir(c.iso));
-  const base = `JHO_${c.iso}_Poster-${variant}_${STYLES[style].label}`;
+  // Spanish output gets an _ES suffix so it cannot be mistaken for the English poster in the same folder.
+  const suffix = c.lang === 'es' ? '_ES' : '';
+  const base = `JHO_${c.iso}_Poster-${variant}_${STYLES[style].label}${suffix}`;
   const skill = !!skillTemplateFor(variant, style);
   const assertions = async (page) => {
     const got = await page.evaluate(() => document.querySelector('.jho-desk')?.dataset.finish);
@@ -660,7 +669,7 @@ export async function writePoster(concert, style, { outDir, scale = 3, allowPast
   if (style !== 'color') return { template: pagePath, variant, style, ...result };
   // The website's event page gets a small PNG of the same sheet: the same render at a smaller device scale, no PDF,
   // no resolution tag (72 dpi is fine on screen). Written after the Online poster, so a refused poster writes neither.
-  const webPng = path.join(dir, `JHO_${c.iso}_Poster-${variant}_Web.png`);
+  const webPng = path.join(dir, `JHO_${c.iso}_Poster-${variant}_Web${suffix}.png`);
   const web = await renderPage({
     root: DS_ROOT,
     pagePath,
