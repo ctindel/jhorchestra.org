@@ -1,0 +1,128 @@
+{
+  "patterns": {
+    "seasonConcertParent": {
+      "naming": "'YYYY-YYYY JHO Concerts' (under Leadership_Committee_Shared). Contains one folder per concert.",
+      "ids": {
+        "2025-2026": "1rgEejY4UpylMZh06Uj-ySW9M4mpcVKPQ",
+        "2026-2027": "1b7_vgJrHh0YXGO-YteeWQpSUpygIYeS7"
+      }
+    },
+    "concertFolder": {
+      "naming": "'Month D YYYY Concert' (unpadded day, full month name), e.g. 'December 9 2026 Concert'. Variations exist with a suffix, e.g. 'July 5 2026 Concert - Outdoor'. Match with the regex ^<Month> <D> <YYYY> Concert( .*)?$ (unpadded day), not by a loose prefix.",
+      "holds": "Finished posters (JHO_<iso>_Poster-<Variant>_Online.png/pdf, _Online_ES.*, _Print-BW.*), IG/story PNGs, concert program xlsx shortcut, concert interest form, email-draft .docx files (rehearsal orders, roster+sheet music, dress+concert order, run of show), response sheets, surveys, timings-and-personnel sheets, General Info Reminders docs. jho-concert-poster output goes in the concert's own folder.",
+      "confirmed": "Email-draft docs and interest forms go in the concert-specific folder, same as past concerts (confirmed by the user)."
+    },
+    "musicLibrary": {
+      "naming": "MUSIC LIBRARY / <season 'YY-YY'> / <'MM.DD.YYYY Concert' with optional suffix> / <one folder per piece, e.g. 'Mozart Overture to The Magic Flute'>. Each concert has its own subfolder holding that concert's music.",
+      "nonConcertNoise": "The season folders can also contain non-concert folders, e.g. '05.20.2026 - LEE Drafts (For LC | Non Public)' and an 'ARCHIVE' folder. Exclude these by requiring the concert-folder pattern.",
+      "seasonFolderNames": "Music season folders are 'YY-YY' (e.g. '2026-27'), while concert parents are 'YYYY-YYYY JHO Concerts'. The two are different naming schemes."
+    },
+    "resolveProcedure": [
+      "Input: a concert date D (YYYY-MM-DD).",
+      "Season start year = D.year if D.month >= 8, else D.year - 1 (confirmed by the user: the season starts in August, so July 5 2026 is in 2025-26). Note: rehearsals for the December concert usually start in October, but preparation (interest form, repertoire, contracts, sheet music) is well underway before then; Dec 10 2025 Asana work began in early July.",
+      "Season concert parent = 'YYYY-YYYY JHO Concerts' for that season. Look up its id in patterns.seasonConcertParent.ids (or by name under Leadership_Committee_Shared), and add it there when a new season is created.",
+      "List the parent's children with GET files?q='<parentId>' in parents and trashed = false&supportsAllDrives=true&includeItemsFromAllDrives=true.",
+      "Keep children whose name matches the regex ^<MonthName> <D> <YYYY> Concert( .*)?$ (unpadded day). Ignore all others.",
+      "Exactly one match: use it. Zero matches: stop, say the folder does not exist, and ask the user before creating it. More than one match: stop and ask.",
+      "Never fall back to another concert's folder, including an adjacent date or another season.",
+      "Music library: repeat the same steps under MUSIC LIBRARY / <YY-YY> with the regex ^MM\\.DD\\.YYYY Concert( .*)?$ (zero-padded month and day)."
+    ]
+  },
+  "entries": {
+    "leadership_committee_shared": {
+      "id": "1FVC4wt7k0C8mfiWcIhG8aabEhhouv_gQ",
+      "name": "Leadership_Committee_Shared",
+      "path": "My Drive / Leadership_Committee_Shared",
+      "role": "root",
+      "confirmedByUser": true,
+      "purpose": "Root of the JHO leadership Drive tree. Every other JHO folder listed here lives under it.",
+      "observedContents": [
+        "2026-2027 JHO Concerts",
+        "2025-2026 JHO Concerts",
+        "2024-2025 JHO Concerts",
+        "2023-2024 JHO Concerts",
+        "2022-2023 JHO Concerts",
+        "MUSIC LIBRARY",
+        "JHO Executive Cmte Meetings-AD and LC",
+        "Programs - PG Archive",
+        "Programs - Possible Future Options",
+        "Artistic Director",
+        "Marketing",
+        "Budget",
+        "Contracts",
+        "Policies"
+      ]
+    },
+    "jho_concerts_2025_2026": {
+      "id": "1rgEejY4UpylMZh06Uj-ySW9M4mpcVKPQ",
+      "name": "2025-2026 JHO Concerts",
+      "path": "Leadership_Committee_Shared / 2025-2026 JHO Concerts",
+      "purpose": "Season concert parent for 2025-26. Holds one folder per concert, per the concertFolder pattern.",
+      "observedContents": [
+        "December 10 2025 Concert",
+        "March 18 2026 Concert",
+        "May 20 2026 Concert",
+        "July 5 2026 Concert - Outdoor"
+      ]
+    },
+    "jho_concerts_2026_2027": {
+      "id": "1b7_vgJrHh0YXGO-YteeWQpSUpygIYeS7",
+      "name": "2026-2027 JHO Concerts",
+      "path": "Leadership_Committee_Shared / 2026-2027 JHO Concerts",
+      "purpose": "Season concert parent for 2026-27. Holds one folder per concert, per the concertFolder pattern.",
+      "observedContents": [
+        "December 9 2026 Concert"
+      ]
+    },
+    "music_library": {
+      "id": "1f3lCmwm4AIjrtQOH-dCmn_22RY9h89AL",
+      "name": "MUSIC LIBRARY",
+      "path": "Leadership_Committee_Shared / MUSIC LIBRARY",
+      "purpose": "Sheet music library. Organized by season, then by concert, then by piece, per the musicLibrary pattern. Also contains 'JHO Music Library.xlsx' and the 'NYPL Orchestra Collection' account doc.",
+      "observedContents": [
+        "2022-23",
+        "2023-24",
+        "2024-25",
+        "2025-26",
+        "2026-27",
+        "JHO Music Library.xlsx"
+      ]
+    },
+    "programs_pg_archive": {
+      "id": "1guHSGLfXhrhRsLTd5QI45_De0s1eCrvP",
+      "name": "Programs - PG Archive",
+      "path": "Leadership_Committee_Shared / Programs - PG Archive",
+      "purpose": "Historical program PDFs and 'JHO repertoire history.xlsx'.",
+      "observedContents": []
+    },
+    "leadership_open_questions": {
+      "id": "1EIi_hZr8ZPFYhTtVMy7O3swnq_h7MrmB",
+      "name": "JHO Executive Cmte Meetings-AD and LC",
+      "path": "Leadership_Committee_Shared / JHO Executive Cmte Meetings-AD and LC",
+      "purpose": "Leadership call documents. The 'JHO Open Questions for Leadership Call.docx' is uploaded here.",
+      "observedContents": []
+    }
+  },
+  "examples": {
+    "concertFolders": {
+      "December 10 2025 Concert": "1kTc-S3bDt8SXwWl217OviCZvJwMqjLAE",
+      "March 18 2026 Concert": "1uoFAohXNLOoap2EheR9_4p4_UjQd78uP",
+      "May 20 2026 Concert": "1mvyLCWrJDLojLKHA2ztyMl0eB6tHJ7Z3",
+      "July 5 2026 Concert - Outdoor": "1LlyD4v-U6Yx0_N_iJsAGLn6TZqOuXWHQ",
+      "December 9 2026 Concert": "1OEDBl-K9rJd4pwI7u9dRQksVLMIoqHBq"
+    },
+    "musicLibraryConcerts": {
+      "2025-26/12.10.2025 Concert": "1vcmNYCKlqyLGrrU52TiUyyY77t90cJsb",
+      "2025-26/03.18.2026 Concert": "1mwbh7ezUFK5wEu1rUFnCndRexuT9vtGC",
+      "2025-26/05.20.2026 Concert": "1ps2hT602_2QzMSQCEzKJHBe4UvyNYy4k",
+      "2025-26/07.05.2026 Concert-OUTDOOR": "1Mc8UVZCotJaAmqWlrHhLJqPYep1kPeuX",
+      "2026-27/12.09.2026 Concert": "10oK-YaeztRU433A9TV7qLlGMySKfLKax"
+    },
+    "pieceFolderExample": {
+      "2026-27/12.09.2026 Concert/Mozart Overture to The Magic Flute": "12dZ8zJeSqXeTtnVCVsawoEz7jZSwHlpr",
+      "2026-27/12.09.2026 Concert/Beethoven Symphony No. 1": "1xcs6ouh28nWHVzvOv7RmvF1dttlbFZjd",
+      "2026-27/12.09.2026 Concert/Chausson Poeme": "1Uov4OGjOq162v9rNKgaCxgXrMXFQTPhh",
+      "2026-27/12.09.2026 Concert/Beach Bal Masque": "1InYGzyDNykQK0IiIBtIu6mS5SyksvDRI"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: jho-concert-poster
-description: Build a Jackson Heights Orchestra concert poster (PNG + PDF) from concert data. Picks the Solo, Duo or Trio template by people count and the color, print or bw style, fills it, and renders to pr/<YYYYMMDD>_Concert/. Use for any JHO concert poster request.
+description: Build a Jackson Heights Orchestra concert poster (PNG + PDF) from concert data. Picks the Solo, Duo or Trio template by people count and the color, print or bw style, fills it, and renders to pr/<YYYYMMDD>_Concert/. Use for any JHO concert poster request. Uploading the approved posters to the concert's Drive folder is a separate step, run only after the user approves (see "Upload to Drive").
 ---
 
 # jho-concert-poster
@@ -81,6 +81,9 @@ value is missing, ask for it in one message and stop.
 
 Fixed copy (presenter line, ticketing, donate QR, seal) is not asked for and cannot be changed
 from the JSON. It is locked by `design-system/CLAUDE.md`.
+
+**Drive folder.** Before any upload, Claude confirms the target Drive folder with the user (see "Upload to Drive").
+It is the concert's own folder, found from the date. Claude never picks a folder from another date or season.
 
 ## Validation (read this before building)
 
@@ -439,7 +442,61 @@ layout-only second soloist.
 
 **Spanish, parking and file safety.** The suite checks: the default run writes the seven files (English Online, Spanish `_ES` Online, Print-BW and the English Web PNG) and no Spanish Web file; writing the Spanish poster leaves the English files and any other file in the folder in place, and the reverse; the parking note prints in both languages when `parking` is true and in neither when it is false; a missing `parking`, a missing `es` block, a missing Spanish work or tag, a missing parking note and an instrument with no Spanish entry are each refused with a message that tells Claude what to ask or add; the instrument table is case-insensitive; the Spanish copy fills Solo, Duo and Trio.
 
+**Drive upload.** `upload-posters.test.mjs` (in the same glob) covers the season and concert folder names (July
+2026 is 2025-2026, December 2026 is 2026-2027), the exactly-one folder rule, the file set (the Web PNG is excluded),
+refuse versus replace, the dry run making no write, and the token never reaching stdout or stderr. It uses a fake
+`fetch` and a generated RSA key, so it makes no network call and needs no credentials. A real folder was not
+exercised by the tests.
+
+## Upload to Drive (only after the user approves the posters)
+
+`upload-posters.mjs` puts the approved posters in the concert's own Google Drive folder. It is a separate step.
+Run it only after the user has approved the posters. Never run it during rendering, and never because a render
+succeeded. `make-poster.mjs` does not upload.
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+node .claude/skills/jho-concert-poster/upload-posters.mjs --iso 2026-12-09 --dry-run
+node .claude/skills/jho-concert-poster/upload-posters.mjs --iso 2026-12-09 [--replace] [--create-folder]
+```
+
+Steps for Claude:
+
+1. Run `--dry-run` first. It finds the folder and checks for same-named files. It uploads, updates and creates nothing.
+2. Show the user the target folder (name, Drive id and path, for example
+   `Leadership_Committee_Shared / 2026-2027 JHO Concerts / December 9 2026 Concert`) and the file list. Ask the user
+   to confirm both, then wait for the answer.
+3. Only after a yes, run it without `--dry-run`.
+
+**The file set.** The variant (Solo, Duo or Trio) is read from `pr/<YYYYMMDD>_Concert/`. Six files are uploaded, the
+English online poster, the Spanish online poster and the Print-BW poster, each as PNG and PDF:
+`JHO_<iso>_Poster-<Variant>_Online.{png,pdf}`, `_Online_ES.{png,pdf}`, `_Print-BW.{png,pdf}`. These are the only files
+selected: the `_Web.png` (for the event page only), the Instagram and story files, the social-post notes and any other
+file stay local. If the set is incomplete, the run refuses and names the missing file. If two variants are in the folder,
+it refuses. Build the full set (default run) first.
+
+**Same-named file already in the folder.** By default the file is refused: it is reported as `exists-skipped`, the
+other files still upload, and the run exits 1. Ask the user whether to replace it. Only on a yes, rerun with
+`--replace`, which updates that file in place under the same Drive id (Drive keeps the old version as a revision).
+Nothing is deleted.
+
+**Concert folder missing: ask the user.** If the concert folder does not exist, the run stops before any write and
+says so. Claude asks the user whether to create it, and does not create it on its own. Only on an explicit yes, rerun
+with `--create-folder`, which creates `Month D YYYY Concert` under the season parent. The same rule applies when more
+than one folder matches: stop and ask which one. Never use another concert's folder, another date or another season.
+The season parent id comes from `.claude/skills/jho-drive/folders.json`. A season with no id there stops the run: ask
+the user for the folder's id and add it to that file.
+
+The credentials are the service account at `~/.config/gws-jho-chad-tindel/service-account.json`, impersonating
+`chad.tindel@jhorchestra.org`. The access token is kept in memory for the run and is never printed or written.
+`jho-drive/README.md` has the folder tree and naming rules.
+
+The output is one JSON report on stdout: the variant, the folder (name, id, path), and each file's status. Statuses
+are `uploaded`, `replaced`, `exists-skipped` and `error` (a real run) or `would-upload`, `would-replace` and
+`would-skip-exists` (a dry run). A real run that refused or failed a file exits 1. The upload writes nothing into
+`pr/`.
+
 ## Output
 
 Files are written to `<repo>/pr/<YYYYMMDD>_Concert/` (the concert's date, or the `--out` folder). Do not commit
-them. `pr/` is in the root `.gitignore`.
+them. `pr/` is in the root `.gitignore`. The upload step (see "Upload to Drive") writes nothing locally.
