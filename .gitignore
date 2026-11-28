@@ -16,3 +16,7 @@ pr/
 # Skill dependencies (jho-render, jho-program-notes)
 node_modules/
 squarespace-backup/
+
+# jho-concert-cycle: local owner emails and the Asana gid map must never be committed
+.claude/skills/jho-concert-cycle/owners.local.json
+asana-created.json

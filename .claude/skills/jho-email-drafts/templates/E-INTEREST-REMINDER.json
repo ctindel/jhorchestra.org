@@ -1,0 +1,25 @@
+{
+  "id": "E-INTEREST-REMINDER",
+  "title": "Interest form reminder",
+  "kind": "email",
+  "author": "sender",
+  "source": "Sent reminders 2025-08-18, 2025-11-18, 2026-02-26 (replies/forwards of the announcement; no Drive draft)",
+  "newWhen": "always",
+  "to": "{{addr_members}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "Re: JHO {{concert_md}} Concert Cycle Interest Form (please sign up by {{deadline_weekday_abbr}} {{deadline_md}})",
+  "notes": [
+    "Past reminders were sent as a reply to (or forward of) the original announcement: reply to the sent announcement so it is quoted below, then paste this text.",
+    "Delete the first sentence if few responses have come in."
+  ],
+  "body": [
+    "Dear Jackson Heights Orchestra musicians,",
+    "Thank you for the wonderful responses already received on the [{{concert_md}} concert interest form]({{interest_form}}).",
+    "For those who have not done so yet, a reminder to click over and complete it by **{{deadline_weekday}}, {{deadline_md}}**. Even if you may be missing some dates or the cycle, it will help us plan accordingly.",
+    "[[{{who}} FILLS IN: optional news line]]",
+    {
+      "include": "signature_block"
+    }
+  ]
+}

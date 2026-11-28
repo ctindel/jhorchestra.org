@@ -1,0 +1,84 @@
+{
+ "version": 1,
+ "_comment": "Annual / next-cycle items. NOT created in a concert project: listed in the plan as belonging in the season programming project. Dates are suggestions relative to the concert (T) or fixed month-day.",
+ "tasks": [
+  {
+   "id": "A001",
+   "title": "ASCAP renewal (due 10/1)",
+   "role": "programBook",
+   "when": "Sep 15 each year"
+  },
+  {
+   "id": "A002",
+   "title": "Revise/sign Artistic Director contract (LC edits, deadline to sign)",
+   "role": "lc",
+   "when": "Jul-Oct, annual"
+  },
+  {
+   "id": "A003",
+   "title": "Confirm TRCS rehearsal permits for the season",
+   "role": "coordinator",
+   "when": "Aug (fall) / Jun-Jul (next season)"
+  },
+  {
+   "id": "A004",
+   "title": "Confirm TRCS permits for summer rehearsals",
+   "role": "coordinator",
+   "when": "about 55, 48 and 40 days before the summer first rehearsal"
+  },
+  {
+   "id": "A005",
+   "title": "Certificate of insurance to TRCS (rehearsal space)",
+   "role": "venue",
+   "when": "annual"
+  },
+  {
+   "id": "A006",
+   "title": "Plan season repertoire (anchor pieces); LC sign-off",
+   "role": "conductor",
+   "when": "Apr-May"
+  },
+  {
+   "id": "A007",
+   "title": "Fundraising (Samuels Foundation, fundraiser)",
+   "role": "payments",
+   "when": "ongoing"
+  },
+  {
+   "id": "A008",
+   "title": "Venue search for the season",
+   "role": "venue",
+   "when": "ongoing"
+  },
+  {
+   "id": "A009",
+   "title": "Send {conductor}/LC the link to YTD expenses so Exec can review",
+   "role": "payments",
+   "when": "about 9 days after a concert; or twice a year (open question)"
+  },
+  {
+   "id": "N001",
+   "title": "Create the NEXT cycle's Asana project (run jho-concert-cycle for the next concert date)",
+   "role": "coordinator",
+   "when": "about 35 days before this concert"
+  },
+  {
+   "id": "N002",
+   "title": "Next cycle: repertoire proposal and LC sign-off",
+   "role": "conductor",
+   "when": "by about 130 days before the next concert"
+  },
+  {
+   "id": "N003",
+   "title": "Next cycle: create and send the interest form (jho-interest-form)",
+   "role": "coordinator",
+   "when": "about 119 days before the next concert"
+  },
+  {
+   "id": "N004",
+   "title": "Next cycle: map out the timeline (rehearsal calendar: propose-calendar.mjs)",
+   "role": "coordinator",
+   "when": "about 35 days before this concert"
+  }
+ ]
+}

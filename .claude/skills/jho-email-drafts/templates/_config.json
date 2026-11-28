@@ -1,0 +1,73 @@
+{
+  "_comment": "Organizational addresses, LC names and role fallbacks for jho-email-drafts. Personal phone numbers are deliberately NOT here: a coordinators list may be given per cycle in cycle.json.coordinators.",
+  "addresses": {
+    "members": "jho-members@jhorchestra.org",
+    "lc": "lc@jhorchestra.org",
+    "personnel": "personnel@jhorchestra.org",
+    "social": "jho-social@jhorchestra.org"
+  },
+  "rosterListPattern": "{yyyy}.{mm}.{dd}-roster@jhorchestra.org",
+  "lcNames": [
+    "Alice",
+    "Chad",
+    "Wenqi"
+  ],
+  "ownerFallback": {
+    "_note": "Used only when .claude/skills/jho-concert-cycle/owners.json is absent. Mirrors the shared contract defaults (pending the leadership call).",
+    "conductor": "Alex Wen",
+    "assistantConductor": "Wenqi Li",
+    "coordinator": "Wenqi Li",
+    "programBook": "Wenqi Li",
+    "design": "Chad Tindel",
+    "venue": "Chad Tindel",
+    "social": "Alice Petre"
+  },
+  "people": {
+    "Alex Wen": {
+      "title": "Artistic Director",
+      "email": "alex.wen@jhorchestra.org",
+      "initials": "AW"
+    },
+    "Wenqi Li": {
+      "title": "Assistant Conductor",
+      "email": "wenqi.li@jhorchestra.org",
+      "initials": "WL"
+    },
+    "Chad Tindel": {
+      "title": "",
+      "email": "chad.tindel@jhorchestra.org",
+      "initials": "CT"
+    }
+  },
+  "defaults": {
+    "interestLeadDays": 119,
+    "interestDeadlineDays": 8,
+    "interestReminderDays": 6,
+    "rosterLeadDays": 14,
+    "amplifyLeadDays": 12,
+    "thankYouLagDays": 1,
+    "rehearsalMinutes": 150,
+    "doorsBeforeMinutes": 45,
+    "hardStopAfterEndMinutes": 15,
+    "introMinutes": 5,
+    "rehearsalOrderSlots": [
+      {
+        "at": 5
+      },
+      {
+        "at": 45
+      },
+      {
+        "at": 75,
+        "break": true
+      },
+      {
+        "at": 90
+      },
+      {
+        "at": 120
+      }
+    ]
+  },
+  "_timing_comment": "All rehearsal clock times derive from cycle.rehearsal.time (minutes after the start). If it is unset the times are blank markers. Offsets reproduce the usual 7:15 start pattern: 7:20, 8:00, BREAK 8:30, 8:45, 9:15, end 9:45, doors 45 min before, hard stop 15 min after the end."
+}

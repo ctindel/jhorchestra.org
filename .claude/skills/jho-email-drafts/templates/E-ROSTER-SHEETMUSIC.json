@@ -1,0 +1,70 @@
+{
+  "id": "E-ROSTER-SHEETMUSIC",
+  "title": "Roster + sheet music (welcome back)",
+  "kind": "email",
+  "author": "sender",
+  "source": "2026.03.24 AW send-05.20 Roster and Sheet Music.docx; 2026.01.14 (Mar); 2026.06.16 WL (July)",
+  "to": "{{roster_list}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "{{concert_md}} JHO Sheet Music & Part Assignments (rehearsals start {{first_rehearsal_md}})",
+  "notes": [
+    "Send AFTER the General Info Reminders doc exists and its link is in cycle.json links.generalInfo (the doc lists part assignments).",
+    "Recruitment needs: use the concert's timings and personnel sheet for the gaps."
+  ],
+  "body": [
+    {
+      "include": "greeting"
+    },
+    {
+      "unless": "is_wenqi",
+      "blocks": [
+        "[[{{who}} FILLS IN: intro / welcome text, who conducts the first rehearsal if you are away, schedule exceptions, subs and absences]]"
+      ]
+    },
+    {
+      "when": "is_wenqi",
+      "blocks": [
+        "☀️🎺🪈🎻🥁😎 Thanks for signing up for our {{concert_md}} JHO concert cycle!{{conduct_phrase}} [[{{who}} FILLS IN: intro / welcome text, schedule exceptions, subs and absences]]"
+      ]
+    },
+    "We’re happy to release the links to the {{concert_md}} sheet music and part assignments below. We resume rehearsals on {{first_rehearsal_weekday}}, {{first_rehearsal_md}}{{rehearsal_at}}.",
+    "**Program**:",
+    {
+      "each": "pieces",
+      "blocks": [
+        {
+          "bullet": "{{line}}"
+        }
+      ]
+    },
+    {
+      "each": "soloists",
+      "blocks": [
+        {
+          "bullet": "Soloist: {{line}}"
+        }
+      ]
+    },
+    "**Sheet Music/Roster:**",
+    {
+      "bullet": "**Here is a link to the [{{concert_md}} sheet music library]({{sheet_music}}).** [[{{who}} FILLS IN: bowing status — who marked the string bowings, which pieces/parts are still forthcoming]]"
+    },
+    {
+      "bullet": "**Part assignments are listed within [this linked JHO General Info document]({{general_info}})** so you know which parts to download/print out."
+    },
+    {
+      "when": "venue_differs",
+      "blocks": [
+        "**{{venue_heading}}:** {{venue_name}} at [{{venue_address}}]({{venue_maps}}).{{parking_sentence}}"
+      ]
+    },
+    {
+      "include": "recruitment_full"
+    },
+    "A rehearsal order email for {{first_rehearsal_md}} will be sent out a few days prior, as per usual. Happy practicing!",
+    {
+      "include": "signature_block"
+    }
+  ]
+}

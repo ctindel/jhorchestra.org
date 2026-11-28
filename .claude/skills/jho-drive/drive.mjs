@@ -24,11 +24,18 @@ export const FOLDERS_FILE = path.join(HERE, 'folders.json');
 export const KEY_FILE = path.join(os.homedir(), '.config', 'gws-jho-chad-tindel', 'service-account.json');
 export const SUBJECT = 'chad.tindel@jhorchestra.org';
 export const SCOPE = 'https://www.googleapis.com/auth/drive';
+/** Forms API read+write. forms.body.readonly is NOT delegated, so it is deliberately not allowed below. */
+export const FORMS_SCOPE = 'https://www.googleapis.com/auth/forms.body';
+/** The only scopes a token may be minted for. A caller cannot ask for an arbitrary scope. */
+const ALLOWED_SCOPES = new Set([SCOPE, FORMS_SCOPE]);
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+/** Upper bound on listChildren pages (1000 files each): a broken or hostile pager cannot loop forever. */
+const MAX_PAGES = 200;
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const MIME = { '.png': 'image/png', '.pdf': 'application/pdf' };
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const MIME = { '.png': 'image/png', '.pdf': 'application/pdf', '.docx': DOCX_MIME };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** A concert folder lookup that did not find exactly one folder. code is 'missing' or 'ambiguous'. */
@@ -84,7 +91,7 @@ function concertNamePattern(iso) {
  * write to a terminal or forge a line in a log.
  */
 function plain(value, max = 80) {
-  const clean = String(value).replace(/[\x00-\x1f\x7f]/g, '');
+  const clean = String(value).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
   return clean.length > max ? `${clean.slice(0, max)}...` : clean;
 }
 
@@ -147,15 +154,17 @@ export async function readKey(keyFile, { stderr = process.stderr } = {}) {
  * endpoint. Only the access token is returned; nothing is logged.
  * @returns {Promise<string>} the access token
  */
-export async function mintAccessToken({ keyFile = KEY_FILE, fetch = globalThis.fetch, nowMs = Date.now(), stderr } = {}) {
+export async function mintAccessToken({ keyFile = KEY_FILE, fetch = globalThis.fetch, nowMs = Date.now(), stderr, scope = SCOPE } = {}) {
+  if (!ALLOWED_SCOPES.has(scope)) throw new Error(`scope not allowed: ${plain(scope, 120)}`);
   const key = await readKey(keyFile, { stderr });
   const iat = Math.floor(nowMs / 1000);
   const assertion = signAssertion(
-    { iss: key.client_email, sub: SUBJECT, scope: SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 },
+    { iss: key.client_email, sub: SUBJECT, scope, aud: TOKEN_URL, iat, exp: iat + 3600 },
     key.private_key,
   );
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
   });
@@ -186,7 +195,7 @@ const DEFAULT_TOKEN = tokenProvider();
 
 /** One Drive REST call. Throws with the HTTP status and the API's message on a non-2xx response. */
 async function drive(method, url, { fetch = globalThis.fetch, token = DEFAULT_TOKEN, headers = {}, body } = {}) {
-  const res = await fetch(url, { method, headers: { authorization: `Bearer ${await token()}`, ...headers }, body });
+  const res = await fetch(url, { method, redirect: 'error', headers: { authorization: `Bearer ${await token()}`, ...headers }, body });
   const text = await res.text();
   if (!res.ok) {
     let detail = '';
@@ -208,7 +217,9 @@ async function drive(method, url, { fetch = globalThis.fetch, token = DEFAULT_TO
 export async function listChildren(parentId, opts = {}) {
   const files = [];
   let pageToken;
-  do {
+  const seen = new Set();
+  for (let pages = 0; ; pages++) {
+    if (pages >= MAX_PAGES) throw new Error(`listChildren: more than ${MAX_PAGES} pages for one folder, giving up`);
     const params = new URLSearchParams({
       q: `${q(parentId)} in parents and trashed = false`,
       fields: 'nextPageToken,files(id,name,mimeType)',
@@ -220,7 +231,10 @@ export async function listChildren(parentId, opts = {}) {
     const page = await drive('GET', `${DRIVE}/files?${params}`, opts);
     files.push(...(page.files ?? []));
     pageToken = page.nextPageToken;
-  } while (pageToken);
+    if (!pageToken) break;
+    if (seen.has(pageToken)) throw new Error('listChildren: Drive repeated a page token, giving up');
+    seen.add(pageToken);
+  }
   return files;
 }
 
@@ -282,10 +296,28 @@ export async function createFolder(parentId, name, opts = {}) {
   return { id: folder.id, name: folder.name };
 }
 
-/** The MIME type for a poster file, from its extension. Only .png and .pdf are uploaded. */
+/**
+ * Copy a Drive file (a Google Form, say) into a folder under a new name. A copy keeps the file's settings, which the
+ * Forms API cannot read. parents is required and non-empty: a copy is never left in My Drive by default.
+ * @returns {Promise<{id: string, name: string, mimeType: string}>}
+ */
+export async function copyFile(fileId, { name, parents }, opts = {}) {
+  if (!fileId || !name) throw new Error('copyFile needs a file id and a name');
+  if (!Array.isArray(parents) || parents.length === 0 || parents.some((p) => !p)) {
+    throw new Error('copyFile needs at least one parent folder id');
+  }
+  const file = await drive('POST', `${DRIVE}/files/${encodeURIComponent(fileId)}/copy?supportsAllDrives=true&fields=id,name,mimeType`, {
+    ...opts,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, parents }),
+  });
+  return { id: file.id, name: file.name, mimeType: file.mimeType };
+}
+
+/** The MIME type for an uploaded file, from its extension. Only .png, .pdf and .docx (email drafts) are uploaded. */
 function mimeFor(name) {
   const type = MIME[path.extname(name).toLowerCase()];
-  if (!type) throw new Error(`only .png and .pdf files are uploaded: ${plain(name)}`);
+  if (!type) throw new Error(`only .png and .pdf files (and .docx email drafts) are uploaded: ${plain(name)}`);
   return type;
 }
 
@@ -297,11 +329,12 @@ function mimeFor(name) {
  */
 export async function findExistingFile(folderId, name, opts = {}) {
   const type = mimeFor(name);
-  const same = (await listChildren(folderId, opts)).filter((c) => c.name === name && c.mimeType !== FOLDER_MIME);
+  // opts.children: a listing the caller already fetched (one list per folder instead of one per file).
+  const same = (opts.children ?? (await listChildren(folderId, opts))).filter((c) => c.name === name && c.mimeType !== FOLDER_MIME);
   const foreign = same.find((c) => c.mimeType !== type);
   if (foreign) {
     throw new Error(
-      `name taken by a non-poster item: ${safeName(name)} in the folder is a ${plain(foreign.mimeType)} ` +
+      `name taken by a non-matching item: ${safeName(name)} in the folder is a ${plain(foreign.mimeType)} ` +
         `(id ${plain(foreign.id)}), not a ${type}. Rename or remove it in Drive, then rerun.`,
     );
   }
@@ -322,7 +355,7 @@ function multipartBody(boundary, metadata, type, data) {
 }
 
 /**
- * Upload one local .png or .pdf into folderId.
+ * Upload one local .png, .pdf or .docx into folderId (a .docx stays a Word file: no Google Docs conversion).
  * - No same-named file: create it. Status 'uploaded'.
  * - A same-named file exists and replace is not set: write nothing. Status 'exists-skipped' (the caller reports it).
  * - A same-named file exists and replace is set: update that file's content in place (Drive keeps the old version

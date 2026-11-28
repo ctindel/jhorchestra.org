@@ -1,0 +1,1407 @@
+{
+ "version": 1,
+ "_comment": "Per-cycle task template. anchor: T=concert, R1=first rehearsal, Rs=sectionals, Rk=each rehearsal (recurrence), FS=interest-form send, FD=interest-form deadline. offset in days. when: all flags must hold (soloists, paidSoloists, summer, notSummer, sectionals, dress, venueNew). blockedBy edges to tasks excluded by 'when' are dropped. [k]/[k-1] address the same/previous rehearsal in a recurring family; blockedByFirst applies to the first occurrence only.",
+ "groups": [
+  "Personnel",
+  "Repertoire",
+  "Rehearsal Orders",
+  "Venue",
+  "Program Book",
+  "Promotional Flyer and IG Square",
+  "Website & Mailchimp",
+  "Fundraising/Donations",
+  "Legal/Payments & Reimbursements",
+  "Post-concert"
+ ],
+ "tasks": [
+  {
+   "id": "T010",
+   "group": "Repertoire",
+   "title": "Remind {conductor} to prepare {cycle} repertoire proposal (scenario plan A/B/C by venue; flag sheet-music costs)",
+   "role": "coordinator",
+   "anchor": "FS",
+   "offset": -16,
+   "blockedBy": [],
+   "when": [],
+   "notes": "Anchored to the interest-form send date (FS)."
+  },
+  {
+   "id": "T011",
+   "group": "Repertoire",
+   "title": "{conductor} sends proposed {cycle} repertoire (and any sheet-music costs) to LC",
+   "role": "conductor",
+   "anchor": "FS",
+   "offset": -11,
+   "blockedBy": [
+    "T010",
+    "T082"
+   ],
+   "when": [],
+   "notes": "Repertoire may depend on venue size (plan A/B/C)."
+  },
+  {
+   "id": "T012",
+   "group": "Repertoire",
+   "title": "LC/Exec call: discuss and finalize {cycle} repertoire",
+   "role": "conductor",
+   "anchor": "FS",
+   "offset": -7,
+   "blockedBy": [
+    "T011"
+   ],
+   "when": [],
+   "notes": "If a revised list follows, the conductor sends the final revised repertoire to LC before sign-off."
+  },
+  {
+   "id": "T014",
+   "group": "Repertoire",
+   "title": "LC reviews and signs off {cycle} repertoire (announced in interest form)",
+   "role": "lc",
+   "anchor": "FS",
+   "offset": -1,
+   "blockedBy": [
+    "T012"
+   ],
+   "when": [],
+   "notes": "Repertoire finalized with LC sign-off: gate for the poster, the interest form and program notes."
+  },
+  {
+   "id": "T016",
+   "group": "Repertoire",
+   "title": "Start to acquire {cycle} sheet music (IMSLP, purchase, rental; flag costs)",
+   "role": "musicLibrarian",
+   "anchor": "R1",
+   "offset": -55,
+   "blockedBy": [
+    "T014"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T017",
+   "group": "Repertoire",
+   "title": "Scan sheet music that exists only on paper; clean up scans",
+   "role": "musicLibrarian",
+   "anchor": "R1",
+   "offset": -45,
+   "blockedBy": [
+    "T016"
+   ],
+   "when": [],
+   "notes": "Proposed addition: not in the Asana history."
+  },
+  {
+   "id": "T018",
+   "group": "Repertoire",
+   "title": "Upload raw {cycle} parts to Google Drive MUSIC LIBRARY/{season}/<MM.DD.YYYY Concert>/<one folder per piece>; notify {coordinator}",
+   "role": "musicLibrarian",
+   "anchor": "R1",
+   "offset": -35,
+   "blockedBy": [
+    "T017"
+   ],
+   "when": [],
+   "notes": "Drive path rule: one folder per piece (jho-drive)."
+  },
+  {
+   "id": "T019",
+   "group": "Repertoire",
+   "title": "Share the music Drive folder with all musicians (link access or roster Google Group) and test the link",
+   "role": "musicLibrarian",
+   "anchor": "R1",
+   "offset": -16,
+   "blockedBy": [
+    "T018"
+   ],
+   "when": [],
+   "notes": "Proposed addition: history only has the link inside an email."
+  },
+  {
+   "id": "T020",
+   "group": "Repertoire",
+   "title": "{coordinator} sends Susan the link to the raw string parts for bowings (state the deadline)",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -34,
+   "blockedBy": [
+    "T018"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T021",
+   "group": "Repertoire",
+   "title": "Susan completes string bowings and sends them to {coordinator}",
+   "role": "bowings",
+   "anchor": "R1",
+   "offset": -16,
+   "blockedBy": [
+    "T020"
+   ],
+   "when": [],
+   "notes": "External: tracked by the coordinator."
+  },
+  {
+   "id": "T022",
+   "group": "Repertoire",
+   "title": "Upload bowed parts to the music Drive folder (replace raw); notify {coordinator}",
+   "role": "musicLibrarian",
+   "anchor": "R1",
+   "offset": -15,
+   "blockedBy": [
+    "T021"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T023",
+   "group": "Repertoire",
+   "title": "{conductor} sends {coordinator} the full-program percussion instrument list so it can go to the principal percussionist",
+   "role": "conductor",
+   "anchor": "R1",
+   "offset": -7,
+   "blockedBy": [
+    "T018"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T024",
+   "group": "Repertoire",
+   "title": "Principal percussionist assigns auxiliary percussion parts and confirms back to {coordinator}",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": 0,
+   "blockedBy": [
+    "T023"
+   ],
+   "when": [],
+   "notes": "Proposed addition: only the send-the-list half exists in history."
+  },
+  {
+   "id": "T030",
+   "group": "Personnel",
+   "title": "Create {cycle} Concert Interest Form (jho-interest-form; Drive folder, link the response sheet in the Forms UI)",
+   "role": "coordinator",
+   "anchor": "FS",
+   "offset": -3,
+   "blockedBy": [
+    "T012"
+   ],
+   "when": [],
+   "notes": "Run make-form.mjs (dry run first). The response sheet must be linked manually in Forms: Responses > Link to Sheets.",
+   "skill": "jho-interest-form"
+  },
+  {
+   "id": "T031",
+   "group": "Personnel",
+   "title": "Create {cycle} Roster tab in the Master Contacts spreadsheet",
+   "role": "coordinator",
+   "anchor": "FS",
+   "offset": 0,
+   "blockedBy": [
+    "T030"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T032",
+   "group": "Personnel",
+   "title": "Draft doc ready: welcome-back / concert interest form email (E01), with form link",
+   "role": "system",
+   "anchor": "FS",
+   "offset": -2,
+   "blockedBy": [
+    "T030"
+   ],
+   "when": [],
+   "notes": "System step: run jho-email-drafts for E01. Replaces the old human-drafts-then-sends-to-conductor pattern.",
+   "skill": "jho-email-drafts"
+  },
+  {
+   "id": "T034",
+   "group": "Personnel",
+   "title": "{sender} fills in details and sends the welcome-back / concert interest form email (cc the exec alias; deadline {F})",
+   "role": "sender",
+   "anchor": "FS",
+   "offset": 0,
+   "blockedBy": [
+    "T032",
+    "T014"
+   ],
+   "when": [],
+   "notes": "Deadline = send + 7 days (default). The skill never sends."
+  },
+  {
+   "id": "T035",
+   "group": "Personnel",
+   "title": "{coordinator} writes Susan, Tish and Fred separately to contract them for the {cycle} cycle (Susan: extra stipend for bowings)",
+   "role": "coordinator",
+   "anchor": "FS",
+   "offset": 0,
+   "blockedBy": [
+    "T014"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T036",
+   "group": "Personnel",
+   "title": "{sender} sends the reminder to members to fill out the interest form by {F}",
+   "role": "sender",
+   "anchor": "FD",
+   "offset": -1,
+   "blockedBy": [
+    "T034"
+   ],
+   "when": [],
+   "notes": "One reminder, 1 day before the deadline. Optional draft via jho-email-drafts (E02)."
+  },
+  {
+   "id": "T037",
+   "group": "Personnel",
+   "title": "{coordinator} follows up with paid personnel (Susan, Tish, Fred) who have not responded",
+   "role": "coordinator",
+   "anchor": "FD",
+   "offset": 0,
+   "blockedBy": [
+    "T035"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T038",
+   "group": "Personnel",
+   "title": "{coordinator} writes individual follow-ups to missing String personnel (Brass/WW by the assistant conductor)",
+   "role": "coordinator",
+   "anchor": "FD",
+   "offset": 0,
+   "blockedBy": [
+    "T036"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T039",
+   "group": "Personnel",
+   "title": "{coordinator} sends the updated roster to {conductor} and the assistant conductor (identify gaps, start part mapping)",
+   "role": "coordinator",
+   "anchor": "FD",
+   "offset": 3,
+   "blockedBy": [
+    "T037",
+    "T038"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T040",
+   "group": "Personnel",
+   "title": "{coordinator} creates the Google Group (email listserv) for the {cycle} roster",
+   "role": "coordinator",
+   "anchor": "FD",
+   "offset": 3,
+   "blockedBy": [
+    "T039"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T051",
+   "group": "Personnel",
+   "title": "Confirm guest soloist(s) {soloists} and send contract(s) (paid guests: contract plus W-9)",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -90,
+   "blockedBy": [
+    "T014"
+   ],
+   "when": [
+    "soloists"
+   ],
+   "notes": "Gate for the poster. Member-soloists need only the confirmation; edit as needed."
+  },
+  {
+   "id": "T041",
+   "group": "Personnel",
+   "title": "Add soloist(s) {soloists} to the {cycle} roster",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -14,
+   "blockedBy": [
+    "T039",
+    "T051"
+   ],
+   "when": [
+    "soloists"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T042",
+   "group": "Personnel",
+   "title": "Secure concertmaster or concertmaster sub; check contacts",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -33,
+   "blockedBy": [
+    "T039"
+   ],
+   "when": [],
+   "notes": "Only if the concertmaster seat is open.",
+   "optional": true
+  },
+  {
+   "id": "T043",
+   "group": "Personnel",
+   "title": "{coordinator} follows up to fill String personnel gaps",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -25,
+   "blockedBy": [
+    "T039"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T044",
+   "group": "Personnel",
+   "title": "Follow up to fill Brass/WW personnel gaps",
+   "role": "assistantConductor",
+   "anchor": "R1",
+   "offset": -25,
+   "blockedBy": [
+    "T039"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T045",
+   "group": "Personnel",
+   "title": "Personnel-gap check-in: coordinator, assistant conductor, {conductor}",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -21,
+   "blockedBy": [
+    "T043",
+    "T044"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T046",
+   "group": "Personnel",
+   "title": "Finalize brass and wind part assignments and send to {coordinator}",
+   "role": "assistantConductor",
+   "anchor": "R1",
+   "offset": -17,
+   "blockedBy": [
+    "T045"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T047",
+   "group": "Personnel",
+   "title": "Draft doc ready: welcome-back / part-assignments email (E07): final roster, Drive link with bowings, venue address",
+   "role": "system",
+   "anchor": "R1",
+   "offset": -15,
+   "blockedBy": [
+    "T046"
+   ],
+   "when": [],
+   "notes": "",
+   "skill": "jho-email-drafts"
+  },
+  {
+   "id": "T048",
+   "group": "Personnel",
+   "title": "{sender} fills in details and sends the welcome-back / part-assignments email",
+   "role": "sender",
+   "anchor": "R1",
+   "offset": -14,
+   "blockedBy": [
+    "T047",
+    "T022",
+    "T019",
+    "T082"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T049",
+   "group": "Personnel",
+   "title": "Final call for volunteer personnel (fill gaps)",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -7,
+   "blockedBy": [
+    "T045"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T050",
+   "group": "Personnel",
+   "title": "Ringer (paid) personnel finalized",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -21,
+   "blockedBy": [
+    "T045"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T060",
+   "group": "Rehearsal Orders",
+   "title": "{conductor} shares the master rehearsal-order spreadsheet (week-by-week plan) and sectionals date with {coordinator} and the assistant conductor",
+   "role": "conductor",
+   "anchor": "R1",
+   "offset": -50,
+   "blockedBy": [],
+   "when": [],
+   "notes": "Feeds jho-email-drafts rehearsal-order drafts."
+  },
+  {
+   "id": "T061",
+   "group": "Rehearsal Orders",
+   "title": "Ask Omar (TRCS) to reserve the gym and auditorium for {Rs} sectionals",
+   "role": "coordinator",
+   "anchor": "Rs",
+   "offset": -13,
+   "blockedBy": [
+    "T060"
+   ],
+   "when": [
+    "sectionals"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T062",
+   "group": "Rehearsal Orders",
+   "title": "Follow up with Omar on the gym for {Rs} sectionals",
+   "role": "coordinator",
+   "anchor": "Rs",
+   "offset": -11,
+   "blockedBy": [
+    "T061"
+   ],
+   "when": [
+    "sectionals"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T063",
+   "group": "Rehearsal Orders",
+   "title": "{coordinator} texts/calls Omar to reconfirm TRCS building security for {R1} (1st)",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -10,
+   "blockedBy": [
+    "T060"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T064",
+   "group": "Rehearsal Orders",
+   "title": "{coordinator} texts/calls Omar to reconfirm building security for {R1} (final)",
+   "role": "coordinator",
+   "anchor": "R1",
+   "offset": -4,
+   "blockedBy": [
+    "T063"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T065",
+   "group": "Rehearsal Orders",
+   "title": "Draft doc ready: {Rk} {kindLabel} rehearsal-order email",
+   "role": "system",
+   "anchor": "Rk",
+   "offset": -7,
+   "blockedBy": [
+    "T066[k-1]"
+   ],
+   "when": [],
+   "notes": "One per rehearsal except the dress (the dress rehearsal has its own email). Weekly email is E09 (sectionals: E11).",
+   "skill": "jho-email-drafts",
+   "recurrence": "perRehearsal",
+   "skipKinds": [
+    "dress"
+   ],
+   "blockedByFirst": [
+    "T060",
+    "T048"
+   ]
+  },
+  {
+   "id": "T066",
+   "group": "Rehearsal Orders",
+   "title": "{sender} fills in details and sends the {Rk} {kindLabel} rehearsal order to the {cycle} roster by Saturday AM",
+   "role": "sender",
+   "anchor": "Rk",
+   "offset": -3,
+   "blockedBy": [
+    "T065[k]"
+   ],
+   "when": [],
+   "notes": "Saturday before the Tuesday rehearsal so players have extra time to practice.",
+   "recurrence": "perRehearsal",
+   "skipKinds": [
+    "dress"
+   ],
+   "blockedByFirst": [
+    "T064"
+   ]
+  },
+  {
+   "id": "T067",
+   "group": "Rehearsal Orders",
+   "title": "{sender} sends a heads-up (sectionals date, holiday break, anything unusual)",
+   "role": "sender",
+   "anchor": "Rs",
+   "offset": -10,
+   "blockedBy": [
+    "T060"
+   ],
+   "when": [
+    "sectionals"
+   ],
+   "notes": "",
+   "optional": true
+  },
+  {
+   "id": "T068",
+   "group": "Rehearsal Orders",
+   "title": "Draft docs ready: {T} concert program-order{dressClause} and LC run-of-show emails (E12, E13)",
+   "role": "system",
+   "anchor": "T",
+   "offset": -14,
+   "blockedBy": [
+    "T083",
+    "T060"
+   ],
+   "when": [],
+   "notes": "",
+   "skill": "jho-email-drafts"
+  },
+  {
+   "id": "T069",
+   "group": "Rehearsal Orders",
+   "title": "{sender} fills in details and sends the concert program-order{dressClause} email to the roster (Fri/Sat AM at the latest); include the amplify block with links to the live social posts",
+   "role": "sender",
+   "anchor": "T",
+   "offset": -4,
+   "blockedBy": [
+    "T068",
+    "T085",
+    "T126p"
+   ],
+   "when": [],
+   "notes": "Amplify block = links to the live FB/IG/X posts so members can like and share."
+  },
+  {
+   "id": "T070",
+   "group": "Rehearsal Orders",
+   "title": "{coordinator} tells the roster whether we play outdoors or indoors",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -1,
+   "blockedBy": [
+    "T087"
+   ],
+   "when": [
+    "summer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T080",
+   "group": "Venue",
+   "title": "Email {venue} to start the contract for the {cycle} concert{dressVenueClause}",
+   "role": "venue",
+   "anchor": "FS",
+   "offset": -21,
+   "blockedBy": [],
+   "when": [],
+   "notes": "First contact. Venue may be a new one: see tour task."
+  },
+  {
+   "id": "T081",
+   "group": "Venue",
+   "title": "{conductor} tours {venue} to assess space and operational needs",
+   "role": "conductor",
+   "anchor": "T",
+   "offset": -100,
+   "blockedBy": [
+    "T080"
+   ],
+   "when": [
+    "venueNew"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T082",
+   "group": "Venue",
+   "title": "Confirm the {cycle} performance-venue plan (needed to finalize repertoire; plan A/B/C)",
+   "role": "venue",
+   "anchor": "FS",
+   "offset": -13,
+   "blockedBy": [
+    "T080"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T084a",
+   "group": "Venue",
+   "title": "Request the certificate of insurance from the insurer, naming {venue} as certificate holder",
+   "role": "venue",
+   "anchor": "T",
+   "offset": -80,
+   "blockedBy": [
+    "T082"
+   ],
+   "when": [],
+   "notes": "DEFAULT: needed before the venue contract can be signed (blocks the contract). Some venues only need it before the concert: edit the due date and remove the dependency.",
+   "venueDependent": true
+  },
+  {
+   "id": "T084",
+   "group": "Venue",
+   "title": "Send the certificate of insurance to {venue}",
+   "role": "venue",
+   "anchor": "T",
+   "offset": -72,
+   "blockedBy": [
+    "T084a"
+   ],
+   "when": [],
+   "notes": "Default blocks contract signing; venue-dependent, editable.",
+   "venueDependent": true
+  },
+  {
+   "id": "T083",
+   "group": "Venue",
+   "title": "Venue contracted: sign the contract with {venue}{dressVenueClause}",
+   "role": "venue",
+   "anchor": "T",
+   "offset": -62,
+   "blockedBy": [
+    "T082",
+    "T081",
+    "T084"
+   ],
+   "when": [],
+   "notes": "Gate for the poster. The insurance edge is a venue-dependent default."
+  },
+  {
+   "id": "T085",
+   "group": "Venue",
+   "title": "Record venue address, parking, accessibility and load-in in cycle.json (feeds poster, social, program, emails)",
+   "role": "venue",
+   "anchor": "T",
+   "offset": -61,
+   "blockedBy": [
+    "T083"
+   ],
+   "when": [],
+   "notes": "Skills require a verified address and explicit parking answer."
+  },
+  {
+   "id": "T086",
+   "group": "Venue",
+   "title": "Notify Omar (TRCS) about releasing the {D} dress and {T} concert dates",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -21,
+   "blockedBy": [
+    "T083"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T087",
+   "group": "Venue",
+   "title": "Outdoor concert: tour the backup indoor space; weather call with JHBG",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -10,
+   "blockedBy": [
+    "T083"
+   ],
+   "when": [
+    "summer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T088",
+   "group": "Venue",
+   "title": "Day-of venue logistics: stands/chairs, ushers, load-in/out, stage layout",
+   "role": "venue",
+   "anchor": "T",
+   "offset": -3,
+   "blockedBy": [
+    "T083"
+   ],
+   "when": [],
+   "notes": "Proposed addition."
+  },
+  {
+   "id": "T100",
+   "group": "Program Book",
+   "title": "Ask {conductor} to create or source program notes by Sunday {PN}",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -47,
+   "blockedBy": [
+    "T014"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T101",
+   "group": "Program Book",
+   "title": "Remind {conductor} to create/collect program notes",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -33,
+   "blockedBy": [
+    "T100"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T102",
+   "group": "Program Book",
+   "title": "{conductor} sends program notes to the program-book owner (Sunday); notes created with jho-program-notes",
+   "role": "conductor",
+   "anchor": "T",
+   "offset": -24,
+   "blockedBy": [
+    "T100"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": "",
+   "skill": "jho-program-notes"
+  },
+  {
+   "id": "T103",
+   "group": "Program Book",
+   "title": "Solicit local Jackson Heights/Queens businesses and JHO musicians for ad sponsorship (ad-sale template in Drive)",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -42,
+   "blockedBy": [
+    "T014"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T104",
+   "group": "Program Book",
+   "title": "Follow up with ad prospects (check payments with the payments owner)",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -28,
+   "blockedBy": [
+    "T103"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T105",
+   "group": "Program Book",
+   "title": "Final call to ad prospects",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -21,
+   "blockedBy": [
+    "T104"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T106",
+   "group": "Program Book",
+   "title": "Confirm ad donations received by JHBG and ad images finalized",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -19,
+   "blockedBy": [
+    "T105"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T108",
+   "group": "Program Book",
+   "title": "LC reviews program notes content",
+   "role": "lc",
+   "anchor": "T",
+   "offset": -21,
+   "blockedBy": [
+    "T102"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T109",
+   "group": "Program Book",
+   "title": "Compile ads, soloist/composer bios, program notes into the first draft; send to Vivi, cc LC",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -15,
+   "blockedBy": [
+    "T102",
+    "T106",
+    "T108",
+    "T120"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T110",
+   "group": "Program Book",
+   "title": "{coordinator} proofs the personnel roster in the draft program",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -14,
+   "blockedBy": [
+    "T109"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T111",
+   "group": "Program Book",
+   "title": "Vivi copy-edits the draft and returns it to the program-book owner and LC",
+   "role": "copyEditor",
+   "anchor": "T",
+   "offset": -9,
+   "blockedBy": [
+    "T109"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T112",
+   "group": "Program Book",
+   "title": "LC finalizes the program book (Thursday)",
+   "role": "lc",
+   "anchor": "T",
+   "offset": -6,
+   "blockedBy": [
+    "T110",
+    "T111"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T113",
+   "group": "Program Book",
+   "title": "Produce the PRINT PDF (fold-and-staple imposed) with jho-program-notes",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -6,
+   "blockedBy": [
+    "T112"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": "Print/imposed PDF is only for the printer.",
+   "skill": "jho-program-notes"
+  },
+  {
+   "id": "T113w",
+   "group": "Program Book",
+   "title": "Produce the WEB PDF (reading order, 5.5x8.5) with jho-program-notes",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -6,
+   "blockedBy": [
+    "T112"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": "The web PDF, never the imposed one, goes on the website.",
+   "skill": "jho-program-notes"
+  },
+  {
+   "id": "T114",
+   "group": "Program Book",
+   "title": "Send the print PDF to Triboro Printing (Astoria), 150 copies, pickup Monday",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -5,
+   "blockedBy": [
+    "T113"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T115",
+   "group": "Program Book",
+   "title": "Pick up the program booklets from Triboro Printing",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -2,
+   "blockedBy": [
+    "T114"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T116",
+   "group": "Program Book",
+   "title": "Bring the program books to the {D} dress rehearsal",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -1,
+   "blockedBy": [
+    "T115"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": ""
+  },
+  {
+   "id": "T120",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Collect headshot and bio from each soloist/composer ({soloists})",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -60,
+   "blockedBy": [
+    "T051"
+   ],
+   "when": [
+    "soloists"
+   ],
+   "notes": "Gate for the poster and the program book."
+  },
+  {
+   "id": "T121",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Design the concert poster (jho-concert-poster; color and B&W) including location",
+   "role": "design",
+   "anchor": "T",
+   "offset": -50,
+   "blockedBy": [
+    "T083",
+    "T014",
+    "T051",
+    "T120",
+    "T085"
+   ],
+   "when": [],
+   "notes": "BLOCKED until: venue contracted (via insurance certificate), repertoire finalized with LC sign-off, any guest soloist confirmed and contracted with headshot/bio.",
+   "skill": "jho-concert-poster"
+  },
+  {
+   "id": "T121i",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Design IG graphics: square and stories (jho-instagram), color and B&W",
+   "role": "design",
+   "anchor": "T",
+   "offset": -49,
+   "blockedBy": [
+    "T121"
+   ],
+   "when": [],
+   "notes": "",
+   "skill": "jho-instagram"
+  },
+  {
+   "id": "T123",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Email the B&W IG square to Melissa Zavala for the next JHBG Connections newsletter",
+   "role": "design",
+   "anchor": "T",
+   "offset": -48,
+   "blockedBy": [
+    "T121i"
+   ],
+   "when": [],
+   "notes": "Newsletter deadline unknown: ask."
+  },
+  {
+   "id": "T124",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Send the final poster/graphics (PNG/PDF) to everyone who needs them: JHBG, venue, soloist/composer, social owner, {conductor}, TRCS",
+   "role": "design",
+   "anchor": "T",
+   "offset": -47,
+   "blockedBy": [
+    "T121",
+    "T121i"
+   ],
+   "when": [],
+   "notes": "Proposed addition."
+  },
+  {
+   "id": "T126",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Create social post drafts for FB, IG, X (jho-social-posts; drafts only, a human posts)",
+   "role": "social",
+   "anchor": "T",
+   "offset": -47,
+   "blockedBy": [
+    "T121",
+    "T121i"
+   ],
+   "when": [],
+   "notes": "",
+   "skill": "jho-social-posts"
+  },
+  {
+   "id": "T126p",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Post the first announcement on Facebook, Instagram and X",
+   "role": "social",
+   "anchor": "T",
+   "offset": -46,
+   "blockedBy": [
+    "T126"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T127",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Send the amplify email to orchestra members with links to the live social posts so they can like and share",
+   "role": "amplify",
+   "anchor": "T",
+   "offset": -45,
+   "blockedBy": [
+    "T126p"
+   ],
+   "when": [],
+   "notes": "Standalone send after the posts are live. A second amplify block goes in the concert program-order email."
+  },
+  {
+   "id": "T128",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Post the event on the QNS calendar (events.qns.com/add-your-event)",
+   "role": "programBook",
+   "anchor": "T",
+   "offset": -45,
+   "blockedBy": [
+    "T121",
+    "T085"
+   ],
+   "when": [],
+   "notes": "Old task notes carried stale 2024 text; do not reuse."
+  },
+  {
+   "id": "T129",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Engage social audiences (FB/IG/X) to promote the {T} concert",
+   "role": "social",
+   "anchor": "T",
+   "offset": -35,
+   "blockedBy": [
+    "T126p"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T130",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Push posts again #1",
+   "role": "social",
+   "anchor": "T",
+   "offset": -21,
+   "blockedBy": [
+    "T129"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T131",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Push posts again #2",
+   "role": "social",
+   "anchor": "T",
+   "offset": -7,
+   "blockedBy": [
+    "T130"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T132",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Push posts again #3",
+   "role": "social",
+   "anchor": "T",
+   "offset": -1,
+   "blockedBy": [
+    "T131"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T133",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Final promotional push on socials (FB, IG, X) for the {T} concert",
+   "role": "social",
+   "anchor": "T",
+   "offset": 0,
+   "blockedBy": [
+    "T132"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T122",
+   "group": "Website & Mailchimp",
+   "title": "Upload concert info and poster to the website (jho-squarespace-concert)",
+   "role": "website",
+   "anchor": "T",
+   "offset": -48,
+   "blockedBy": [
+    "T121",
+    "T085"
+   ],
+   "when": [],
+   "notes": "",
+   "skill": "jho-squarespace-concert"
+  },
+  {
+   "id": "T160",
+   "group": "Website & Mailchimp",
+   "title": "MailChimp: send the original save-the-date campaign (template exists, no drafting)",
+   "role": "mailchimp",
+   "anchor": "T",
+   "offset": -45,
+   "blockedBy": [
+    "T121"
+   ],
+   "when": [],
+   "notes": "Checkable to-do. Edit only the date/poster in the existing template."
+  },
+  {
+   "id": "T161",
+   "group": "Website & Mailchimp",
+   "title": "MailChimp: send the save-the-date 1 week before the concert (template exists, no drafting)",
+   "role": "mailchimp",
+   "anchor": "T",
+   "offset": -7,
+   "blockedBy": [
+    "T160"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T162",
+   "group": "Website & Mailchimp",
+   "title": "MailChimp: send the save-the-date the morning of the concert (template exists, no drafting)",
+   "role": "mailchimp",
+   "anchor": "T",
+   "offset": 0,
+   "blockedBy": [
+    "T161"
+   ],
+   "when": [],
+   "notes": "Concert-day morning."
+  },
+  {
+   "id": "T140",
+   "group": "Fundraising/Donations",
+   "title": "Bring JHO QR-code printouts for door-usher donation check-in",
+   "role": "payments",
+   "anchor": "T",
+   "offset": 0,
+   "blockedBy": [
+    "T121",
+    "T088"
+   ],
+   "when": [],
+   "notes": "Summer outdoor: clip the QR code on music stands."
+  },
+  {
+   "id": "T150",
+   "group": "Legal/Payments & Reimbursements",
+   "title": "Send the W-9 form to all known paid personnel ahead of time (cc payments owner); check mailing addresses are current",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -12,
+   "blockedBy": [
+    "T050",
+    "T035"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T151",
+   "group": "Legal/Payments & Reimbursements",
+   "title": "Collect W-9 and payment details from paid soloist(s) {soloists}",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": -12,
+   "blockedBy": [
+    "T051"
+   ],
+   "when": [
+    "paidSoloists"
+   ],
+   "notes": "Paid guests only need W-9 plus contract."
+  },
+  {
+   "id": "T152",
+   "group": "Legal/Payments & Reimbursements",
+   "title": "Review personnel payments; send to JHBG with any reimbursements",
+   "role": "payments",
+   "anchor": "T",
+   "offset": 1,
+   "blockedBy": [
+    "T150",
+    "T151",
+    "T071"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T153",
+   "group": "Legal/Payments & Reimbursements",
+   "title": "{coordinator} follows up with the payments owner on JHBG payments to paid personnel",
+   "role": "coordinator",
+   "anchor": "T",
+   "offset": 6,
+   "blockedBy": [
+    "T152"
+   ],
+   "when": [],
+   "notes": ""
+  },
+  {
+   "id": "T154",
+   "group": "Legal/Payments & Reimbursements",
+   "title": "Reimburse sheet-music purchases (attach receipts)",
+   "role": "payments",
+   "anchor": "T",
+   "offset": 1,
+   "blockedBy": [
+    "T018"
+   ],
+   "when": [],
+   "notes": "Only if someone bought music.",
+   "optional": true
+  },
+  {
+   "id": "T071",
+   "group": "Post-concert",
+   "title": "{sender} sends the post-concert thank-you email to the roster (optional survey incl. fundraising questions)",
+   "role": "sender",
+   "anchor": "T",
+   "offset": 1,
+   "blockedBy": [
+    "T069"
+   ],
+   "when": [],
+   "notes": "No draft today; optional jho-email-drafts E14."
+  },
+  {
+   "id": "T117",
+   "group": "Post-concert",
+   "title": "Add the program to the concert event page for the archives: attach the WEB PDF as {YYYYMMDD}_JHO_Program.pdf (jho-squarespace-concert)",
+   "role": "website",
+   "anchor": "T",
+   "offset": 3,
+   "blockedBy": [
+    "T113w",
+    "T122"
+   ],
+   "when": [
+    "notSummer"
+   ],
+   "notes": "Use the web PDF (reading order, 5.5x8.5), never the print/imposed PDF. Only after the final program PDFs exist.",
+   "skill": "jho-squarespace-concert"
+  }
+ ]
+}

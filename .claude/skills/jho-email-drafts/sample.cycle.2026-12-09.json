@@ -1,0 +1,42 @@
+{
+  "iso": "2026-12-09",
+  "dayname": "Wednesday",
+  "time": "7:30 PM",
+  "doors": "Doors 7:00 PM",
+  "season": "2026-2027",
+  "conductor": { "name": "Alex Wen", "title": "Artistic Director" },
+  "sender": { "name": "Alex Wen" },
+  "coordinator": "Wenqi Li",
+  "venue": { "name": "Blessed Sacrament Church", "address": "34-43 93rd St, Jackson Heights", "parking": true },
+  "rehearsal": { "weekday": "Tuesday", "time": "7:15 PM", "location": "TRCS" },
+  "rehearsals": [
+    { "iso": "2026-10-13", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-10-20", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-10-27", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-11-03", "kind": "sectionals", "skipped": false, "note": "" },
+    { "iso": "2026-11-10", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-11-17", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-11-24", "kind": "regular", "skipped": true, "note": "Thanksgiving week" },
+    { "iso": "2026-12-01", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-12-08", "kind": "dress", "skipped": false, "note": "" }
+  ],
+  "repertoire": [
+    { "composer": "Mozart", "work": "The Magic Flute — Overture", "tag": "" },
+    { "composer": "Amy Beach", "work": "Bal Masqué", "tag": "" },
+    { "composer": "Chausson", "work": "Poème", "tag": "" },
+    { "composer": "Beethoven", "work": "Symphony No. 1", "tag": "" }
+  ],
+  "soloists": [ { "name": "Nicholas Pappone", "instrument": "Violin" } ],
+  "links": { "generalInfo": "", "sheetMusic": "", "interestForm": "", "responses": "", "facebook": "", "instagram": "", "x": "", "surveyShort": "", "surveyLong": "" },
+  "interestForm": {
+    "sendIso": "2026-08-20",
+    "deadlineIso": "2026-08-28",
+    "saveTheDates": [
+      "March 7 and 10, 2027 (two concerts: one in Manhattan, one in Queens)",
+      "May 19, 2027",
+      "July 11, 2027 (outdoor pops concert)"
+    ]
+  },
+  "drive": { "concertFolderId": "", "musicFolderId": "" },
+  "ownersOverride": {}
+}

@@ -1,0 +1,43 @@
+{
+  "iso": "2026-12-09", "dayname": "Wednesday", "time": "7:30 PM", "doors": "Doors 7:00 PM",
+  "season": "2026-2027",
+  "conductor": { "name": "Alex Wen", "title": "Artistic Director" },
+  "sender": { "name": "Alex Wen" },
+  "coordinator": "Wenqi Li",
+  "venue": { "name": "Blessed Sacrament Church", "address": "34-43 93rd St, Jackson Heights", "parking": true },
+  "rehearsal": { "weekday": "Tuesday", "time": "7:15-9:45pm", "location": "TRCS", "sectionalsIndex": 4 },
+  "rehearsals": [
+    { "iso": "2026-10-13", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-10-20", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-10-27", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-11-03", "kind": "sectionals", "skipped": false, "note": "" },
+    { "iso": "2026-11-10", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-11-17", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-11-24", "kind": "regular", "skipped": true, "note": "Thanksgiving week" },
+    { "iso": "2026-12-01", "kind": "regular", "skipped": false, "note": "" },
+    { "iso": "2026-12-08", "kind": "dress", "skipped": false, "note": "" }
+  ],
+  "repertoire": [
+    { "composer": "Mozart", "work": "The Magic Flute — Overture", "formTitle": "Overture to The Magic Flute", "instrumentation": "2.2.2.2 - 2.2.3.0 - Timp - Str" },
+    { "composer": "Amy Beach", "work": "Bal Masqué", "formTitle": "Bal Masque", "instrumentation": "2(=picc).2.2.2 - 4.2.0.0 - Timp.Perc2(glock/tri) - Hp - Str" },
+    { "composer": "Chausson", "work": "Poème", "formTitle": "Poeme", "instrumentation": "2.2.2.2 - 4.2.3.1 - Timp - Hp - Str", "soloist": "Nicholas Pappone" },
+    { "composer": "Beethoven", "work": "Symphony No. 1", "formTitle": "Symphony No.1", "instrumentation": "2.2.2.2 - 2.2.0.0 - Timp - Str" }
+  ],
+  "soloists": [ { "name": "Nicholas Pappone", "instrument": "Violin" } ],
+  "links": {},
+  "interestForm": {
+    "sendIso": "2026-08-20",
+    "deadlineIso": "2026-08-28",
+    "intro": "We are polling for our December 9, 2026 Jackson Heights Orchestra cycle at Blessed Sacrament in Jackson Heights, conducted by our Artistic Director, Alex Wen.",
+    "venueText": "Blessed Sacrament Church in Jackson Heights at 34-43 93rd St, Jackson Heights, NY 11372",
+    "rosterEta": "in late September",
+    "programExtras": ["Additional holiday encores"],
+    "saveTheDates": [
+      "Wednesday, March 10, 2027 @7:30pm (rehearsals start 1/19)",
+      "Wednesday, May 19, 2027 @7:30pm (rehearsals start 3/30)",
+      "Sunday, July 11, 2027 @6pm (outdoor pops concert)"
+    ]
+  },
+  "drive": { "concertFolderId": "", "musicFolderId": "" },
+  "ownersOverride": {}
+}

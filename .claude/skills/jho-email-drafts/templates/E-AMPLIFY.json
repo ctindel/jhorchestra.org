@@ -1,0 +1,26 @@
+{
+  "id": "E-AMPLIFY",
+  "title": "Social-media amplify email (sent after the posts are live)",
+  "kind": "email",
+  "author": "design",
+  "source": "Sent 2024-12-04, 2025-02-25, 2026-11-27 (Chad, no Drive draft); Alex's version is the block inside E-DRESS-CONCERT-ORDER",
+  "to": "{{roster_list}}",
+  "cc": "{{addr_members}}",
+  "bcc": "",
+  "subject": "Social Media Posts for upcoming JHO {{concert_date_long}} concert",
+  "notes": [
+    "Send only after the Facebook, Instagram and X posts are live (links in cycle.json links.facebook / instagram / x).",
+    "Attach the flyer images (poster PNG and PDF, English and Spanish if made).",
+    "Past venue-facing and JHBG-facing variants went to separate contacts: send those separately if wanted."
+  ],
+  "body": [
+    "Hi everyone-",
+    "Here are the links to the social media posts for the upcoming concert. If you’re active on any of these networks, please re-share those posts and get as many friends and family as you can to join! [[{{who}} FILLS IN: optional one-line quip about the venue or attendance]]",
+    "I’ve also attached the flyer images, if you need those for printing, emailing, etc.",
+    "{{facebook_bare}}",
+    "{{instagram_bare}}",
+    "{{x_bare}}",
+    "[[{{who}} FILLS IN: closing line]]",
+    "{{amplify_signoff}}"
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "E-THANKYOU",
+  "title": "Post-concert thank-you with survey",
+  "kind": "email",
+  "author": "sender",
+  "source": "Sent 2026-05-22 (Alex, survey link) and 2025-12-11; structure from those; there is no Drive draft",
+  "newWhen": "always",
+  "to": "{{roster_list}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "Thank you for a wonderful {{concert_md}} concert!",
+  "notes": [
+    "An earlier thank-you was addressed To the LC list only; this draft goes To the cycle roster, Cc the LC, as another earlier one did.",
+    "Survey: if only one survey exists, delete the other link."
+  ],
+  "body": [
+    {
+      "include": "greeting"
+    },
+    "🎶🪄 **Conductor’s Corner**",
+    "[[{{who}} FILLS IN: thanks, highlights, soloists and guests, venue hosts, audience, “keep sharing what we’re doing”]]",
+    "📝 **Post-Concert Survey ‼️**",
+    "We’d love to hear your feedback after this concert cycle. I would appreciate your time in filling out the [post-concert survey]({{survey_short}}){{survey_long_sentence}}. Thank you!",
+    "🗓️ **The Next Upcoming Concert:** [[{{who}} FILLS IN: next concert date, when rehearsals resume, when the interest form / sheet music will come]]",
+    {
+      "include": "recruitment_general"
+    },
+    {
+      "include": "social_list"
+    },
+    "[[{{who}} FILLS IN: closing line]]",
+    {
+      "include": "signature_block"
+    },
+    {
+      "include": "footer"
+    }
+  ]
+}

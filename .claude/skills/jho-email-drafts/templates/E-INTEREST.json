@@ -1,0 +1,86 @@
+{
+  "id": "E-INTEREST",
+  "title": "Concert interest form email",
+  "kind": "email",
+  "author": "sender",
+  "source": "2025.08.13 send-JHO 12.10 concert interest form email.docx; sent emails 2025-08-12, 2025-11-12, 2026-02-20, 2026-08-20",
+  "to": "{{addr_members}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "JHO {{concert_md}} Concert Cycle Interest Form (please sign up by {{deadline_weekday_abbr}} {{deadline_md}})",
+  "notes": [
+    "Create the interest form first (jho-interest-form skill) and put its link in cycle.json links.interestForm, or paste it here.",
+    "A season-opener cycle may use a different subject (for example one naming the season): change the subject if this is the opener.",
+    "Shorter variant used in some non-opener cycles: delete the LC prioritization note and the Locations block."
+  ],
+  "body": [
+    {
+      "include": "greeting"
+    },
+    "[[{{who}} FILLS IN: welcome / opening paragraph, optional volunteer call (ushers, program notes, recruiting strings), optional news or thank-yous]]",
+    "✍️We’re happy to release the JHO concert interest form for the **{{concert_weekday_long_date}} concert cycle, with rehearsals starting {{first_rehearsal_weekday}}, {{first_rehearsal_md}}.**",
+    "**Please fill out this linked [{{concert_md}} concert interest form]({{interest_form}}) by {{deadline_weekday}}, {{deadline_md}} or sooner** so that we may understand our instrumentation and start recruiting outside of this member roster to fill in any gaps in any sections ASAP, if necessary. We aim to announce the roster with part assignments and a link to the sheet music folder for this cycle by {{roster_target}}.",
+    {
+      "include": "lc_prioritization_note"
+    },
+    "**🎺🪈🎻🥁🎹 Repertoire Sneak Peek!**",
+    "We are pleased to share the below repertoire list for our {{concert_md}} concert! We aim to share a link to a folder of the sheet music by {{sheet_music_target}}.",
+    {
+      "each": "pieces",
+      "blocks": [
+        {
+          "bullet": "{{line}}"
+        }
+      ]
+    },
+    {
+      "when": "soloists",
+      "blocks": [
+        {
+          "each": "soloists",
+          "blocks": [
+            {
+              "bullet": "Soloist: {{line}}"
+            }
+          ]
+        }
+      ]
+    },
+    "**Locations:**",
+    {
+      "bullet": "Rehearsal Space from {{first_rehearsal_md}}-{{last_rehearsal_md}}: **{{rehearsal_location}}**{{rehearsal_address_link}}."
+    },
+    {
+      "bullet": "{{venue_label}}: **{{venue_name}}** at [{{venue_address}}]({{venue_maps}}).{{parking_sentence}}"
+    },
+    "**Can’t play in this concert cycle? Save the dates for {{rehearsal_weekday}} evening rehearsals for the rest of this {{season}} season:**",
+    {
+      "each": "save_the_dates",
+      "blocks": [
+        {
+          "bullet": "{{item}}"
+        }
+      ]
+    },
+    {
+      "include": "recruitment_general"
+    },
+    "**Useful contact info:**",
+    {
+      "bullet": "Leadership Committee: <{{addr_lc}}>"
+    },
+    {
+      "bullet": "Attendance, music part questions, new member referrals: <{{addr_personnel}}>"
+    },
+    {
+      "bullet": "Social listserv: <{{addr_social}}> (optional; subscribe by emailing <jho-social+subscribe@jhorchestra.org>, unsubscribe via <jho-social+unsubscribe@jhorchestra.org>)"
+    },
+    "Hope to see you this {{season_word}}!",
+    {
+      "include": "signature_block"
+    },
+    {
+      "include": "footer"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "id": "E-DRESS-CONCERT-ORDER",
+  "title": "Dress rehearsal order + concert details",
+  "kind": "email",
+  "author": "sender",
+  "source": "2025.12.06 send-12.09 and 12.10 / 2026.03.14 / 2026.05.15 JHO dress and concert order email.docx",
+  "to": "{{roster_list}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "IMPORTANT: {{dress_md}} JHO Dress Rehearsal Order & {{concert_md}} Concert Details ({{venue_name}})",
+  "notes": [
+    "Social links: the posts only exist once the social-posts skill has run and they are published. The design owner supplies the Facebook, Instagram and X links (cycle.json links.facebook / instagram / x).",
+    {
+      "when": "has_dress",
+      "text": "Account for the hard stop and pack-up time when you set the dress rehearsal times."
+    },
+    "Delete the door-usher paragraph if ushers are already covered."
+  ],
+  "body": [
+    {
+      "include": "greeting"
+    },
+    {
+      "when": "has_dress",
+      "blocks": [
+        "🎶🪈🎺🎻🥁🎹 Next week is concert week! **Please remember that we’ll be at {{venue_link_text}}{{venue_not}} for dress rehearsal on {{dress_weekday_abbr}} {{dress_md}} and for the concert on {{concert_weekday_abbr}} {{concert_md}}.** [[{{who}} FILLS IN: absence/sub notes and any extra intro text]]"
+      ]
+    },
+    {
+      "unless": "has_dress",
+      "blocks": [
+        "🎶🪈🎺🎻🥁🎹 Concert week! **Please remember that the concert is at {{venue_link_text}}{{venue_not}} on {{concert_weekday_abbr}} {{concert_md}}.** [[{{who}} FILLS IN: absence/sub notes and any extra intro text]]"
+      ]
+    },
+    {
+      "include": "ushers"
+    },
+    {
+      "include": "social_amplify_block"
+    },
+    "Click here for [logistics info re: concert program order, venue details, dress code{{parking_word}}, post-concert hang, and more.]({{general_info}})",
+    {
+      "bullet": "**Please remember to bring your music stand and stand light!**"
+    },
+    {
+      "when": "has_dress",
+      "blocks": [
+        "**🎶 Conductor’s Corner: {{dress_md}} Dress Rehearsal Order** (concert order run through); doors open {{musician_doors}}",
+        {
+          "each": "order_rows",
+          "blocks": [
+            {
+              "p": "{{item}}",
+              "spaceAfter": 20
+            }
+          ]
+        },
+        "Dress rehearsal is in concert program order and call for concert day on {{concert_weekday_abbr}}. {{concert_md}} is {{call_time}} with a downbeat at {{downbeat_time}} (doors open {{musician_doors}})."
+      ]
+    },
+    {
+      "unless": "has_dress",
+      "blocks": [
+        "Call for the concert on {{concert_weekday_abbr}}. {{concert_md}} is {{call_time}} with a downbeat at {{downbeat_time}} (doors open {{musician_doors}})."
+      ]
+    },
+    "[[{{who}} FILLS IN: closing line, e.g. “Let’s go!”]]",
+    {
+      "include": "signature_block"
+    }
+  ],
+  "titleNoDress": "Concert details",
+  "subjectNoDress": "IMPORTANT: {{concert_md}} JHO Concert Details ({{venue_name}})"
+}

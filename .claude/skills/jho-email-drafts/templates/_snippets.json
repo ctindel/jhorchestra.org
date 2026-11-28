@@ -1,0 +1,62 @@
+{
+  "greeting": [
+    "Dear [Jackson Heights Orchestra](https://jhorchestra.org/) Musicians,"
+  ],
+  "recruitment_full": [
+    "👋**Recruitment**: Know someone [interested in joining us](https://jhorchestra.org/join/) in the JHO? **We are still currently looking for the following additional players this cycle: {{recruitment_needs}}.** Please feel free to ask your contact to fill out [the linked form on our webpage](https://jhorchestra.org/join/) and notify JHO Personnel at <{{addr_personnel}}> or your section coordinator so that we can be on the lookout for the submission and we will handle it from there."
+  ],
+  "recruitment_short": [
+    "👋**Recruitment**: **We are still currently looking for the following additional players this cycle: {{recruitment_needs}}.** Please feel free to ask your contact to fill out [the linked form on our webpage](https://jhorchestra.org/join/) and notify JHO Personnel at <{{addr_personnel}}> or your section coordinator so that we can be on the lookout for the submission and we will handle it from there."
+  ],
+  "recruitment_general": [
+    "👋 **General Recruitment**",
+    "Know someone interested in joining us in the JHO? Please feel free to ask your contact to fill out [the linked form on our webpage](https://jhorchestra.org/join/) and notify JHO Personnel at <{{addr_personnel}}> or your section coordinator so that we can be on the lookout for the submission and we will handle it from there."
+  ],
+  "social_list": [
+    "🎵🎉 **“JHO-Social” Mailing List**",
+    "The listserv <{{addr_social}}> is an optional listserv for any JHO member who’d like to connect with others or uplift/promote other gatherings you think the ensemble might be interested in (i.e. concerts for other groups you’re playing in, social events, free tickets, etc.).",
+    "TO JOIN, send an email to <jho-social+subscribe@jhorchestra.org>. You will get pinged by fellow members about social events or connect with them otherwise. To unsubscribe, email <jho-social+unsubscribe@jhorchestra.org>."
+  ],
+  "lc_prioritization_note": [
+    "_Note: This interest form is being disseminated to our full JHO musician network, which is a larger number of total musicians than is possible to host each time for each concert cycle. The Leadership Committee (LC) will be prioritizing inviting musicians to play in this cycle according to a variety of factors, including: players’ ability, tenure with the JHO, rehearsal availability/past reliability, and programmatic section needs. After polling our network, the LC will create a unique personnel roster email listserv notifying the musicians who are confirmed to play in this cycle along with sharing a link to the sheet music a few weeks prior to the cycle start. If we cannot accommodate having you in this concert cycle, our hope is to see you in a future cycle! We appreciate your understanding._"
+  ],
+  "ushers": [
+    "**🙏Door Ushers needed: ** We are looking for 1-2 volunteer door ushers if you have any family/friends/cute children who are reliable with handling money who wouldn’t mind helping with collecting donations (around {{audience_doors}}) before the concert starts. Please let the LC know."
+  ],
+  "sheet_music_reminder": [
+    "**As a reminder, here is a link to the [{{concert_md}} sheet music library]({{sheet_music}}).** Please remember to bring your stand and printed music as we will not have hard copies of music available, but if this provides hardship to you, please contact your section coordinator ASAP to let them know, and the LC can arrange to have music printed for you."
+  ],
+  "general_info_pointer": [
+    "**Please refer to this [general rehearsal info reminders linked document]({{general_info}})** to reference the seating chart and other logistical reminders such as a link to the sheet music + rehearsal/concert venue location."
+  ],
+  "footer": [
+    "-- ",
+    "{{sender_name}}",
+    {
+      "when": "sender_title",
+      "blocks": [
+        "{{sender_title}}"
+      ]
+    },
+    "Jackson Heights Orchestra",
+    "<{{sender_email}}>"
+  ],
+  "signature_block": [
+    "{{signature}}"
+  ],
+  "social_amplify_block": [
+    "Feel free to share any/all of these JHO social media posts about our concert:",
+    {
+      "bullet": "[Facebook post]({{facebook}})"
+    },
+    {
+      "bullet": "[Instagram post]({{instagram}})"
+    },
+    {
+      "bullet": "[Tweet/X post]({{x}})"
+    },
+    {
+      "bullet": "[Poster]({{poster}}) to flyer your buildings/neighborhood :)"
+    }
+  ]
+}

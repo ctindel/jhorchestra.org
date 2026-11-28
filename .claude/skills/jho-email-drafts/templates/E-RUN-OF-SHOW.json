@@ -1,0 +1,144 @@
+{
+  "id": "E-RUN-OF-SHOW",
+  "title": "Concert Run of Show (Leadership Committee only)",
+  "kind": "document",
+  "author": "LC",
+  "source": "2025.12.10-JHO Concert Run of Show-LC use only.docx; 2026.03.18; 2026.05.20",
+  "to": "",
+  "cc": "",
+  "bcc": "",
+  "subject": "",
+  "notes": [
+    "Internal: share with the Leadership Committee only; never send to the musicians list.",
+    "Every time comes from cycle.json (time, doors, musicianDoors, callTime, lcArrival, rehearsal.time); anything not set there is a blank to fill. Check each against the plan.",
+    "Coordinator-owned tasks use the owners config: program books and flowers are assigned by role, not by person history."
+  ],
+  "body": [
+    "**JHO Concert RUN OF SHOW:**",
+    {
+      "when": "has_dress",
+      "blocks": [
+        "**{{dress_weekday}}, {{dress_md}} (dress) & {{concert_weekday}}, {{concert_md_yyyy}} (concert)**"
+      ]
+    },
+    {
+      "unless": "has_dress",
+      "blocks": [
+        "**{{concert_weekday}}, {{concert_md_yyyy}} (concert)**"
+      ]
+    },
+    "**(Internal LC Use Only)**",
+    {
+      "when": "has_dress",
+      "blocks": [
+        "**{{dress_weekday}}, {{dress_md}}, Dress Rehearsal: from {{rehearsal_hours}}** (doors open {{musician_doors}})",
+        {
+          "bullet": "Bring program books - {{program_books_owner}}"
+        },
+        {
+          "bullet": "Meet {{percussion_contact}} {{unload_time}} for timpani unloading/setup - {{timpani_owner}} (set up timpani first before setting up chairs)"
+        },
+        {
+          "when": "parking",
+          "blocks": [
+            {
+              "bullet": "Parking/gate for unloading: [[LC FILLS IN: lot or gate details for the dress rehearsal]]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "unless": "has_dress",
+      "blocks": [
+        "**Before the concert:**",
+        {
+          "bullet": "Bring program books - {{program_books_owner}}"
+        },
+        {
+          "bullet": "Meet {{percussion_contact}} {{unload_time}} for timpani unloading/setup - {{timpani_owner}} (set up timpani first before setting up chairs)"
+        },
+        {
+          "when": "parking",
+          "blocks": [
+            {
+              "bullet": "Parking/gate for unloading: [[LC FILLS IN: lot or gate details]]"
+            }
+          ]
+        }
+      ]
+    },
+    "**{{concert_weekday}}, {{concert_md}} CONCERT DAY: call is {{call_time}}** (doors open for musicians at {{musician_doors}}); downbeat is {{downbeat_time}} for the concert start (_no intermission concert, run time ~{{run_time}} incl remarks_)",
+    {
+      "bullet": "Run of Show Review"
+    },
+    {
+      "bullet": "**{{lc_arrival}}:** LC arrives ({{program_books_owner}} brings program books & {{flowers_owner}} brings flowers for {{flowers_recipients}}); {{percussion_contact}} arrives early to set up timpani; need to set up chairs again",
+      "level": 1
+    },
+    {
+      "bullet": "**{{musician_doors}}:** Musicians start to arrive to set up / settle in / warm up",
+      "level": 1
+    },
+    {
+      "bullet": "**{{audience_doors}}:** {{door_contact}} arrives to handle $ collection / door usher & doors open to the audience",
+      "level": 1
+    },
+    {
+      "bullet": "{{program_books_owner}} provides the door contact with program books; who else is helping at the door?",
+      "level": 2
+    },
+    {
+      "bullet": "**{{downbeat_time}}-{{end_time}}:** Concert Program",
+      "level": 1
+    },
+    {
+      "bullet": "**{{downbeat_time}}-{{intro_end}}:** Intro acknowledgements",
+      "level": 2
+    },
+    {
+      "bullet": "(3 min) {{intro_speaker}} does intro remarks (thank {{thank_list}})",
+      "level": 2
+    },
+    {
+      "bullet": "**{{intro_end}}-{{end_time}}:** Concert! (**All Musicians seated**)",
+      "level": 2
+    },
+    {
+      "bullet": "TUNE, start playing immediately",
+      "level": 2
+    },
+    {
+      "bullet": "_**Program (~{{program_minutes}} min)**_",
+      "level": 2
+    },
+    {
+      "each": "pieces",
+      "blocks": [
+        {
+          "bullet": "{{line}}",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "bullet": "{{intro_speaker}} does fundraising ask to audience before {{ask_before_piece}} (donate on the website/scan QR code on program); mark your calendars for JHO’s next concert: {{next_concert_pitch}}",
+      "level": 2
+    },
+    {
+      "bullet": "Give {{flowers_recipients}} flowers/gift",
+      "level": 2
+    },
+    {
+      "bullet": "**{{end_time}} + 15 min:** Usher out audience, musicians head to {{post_concert_location}}",
+      "level": 1
+    },
+    "**Open confirmations**",
+    {
+      "bullet": "{{venue_owner}}: confirm the door contact is coming to do door $ collection for {{concert_md}}, and give {{intro_speaker}} the list of people to thank."
+    },
+    {
+      "bullet": "{{coordinator_owner}}: confirm program books are printed and who brings them{{program_books_when}}."
+    }
+  ]
+}

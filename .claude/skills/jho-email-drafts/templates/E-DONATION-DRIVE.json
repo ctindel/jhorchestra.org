@@ -1,0 +1,26 @@
+{
+  "id": "E-DONATION-DRIVE",
+  "title": "Donation drive announcement (one-off)",
+  "kind": "email",
+  "author": "sender",
+  "source": "Donation Drive Announcement Email.docx (undated one-off); only generated with --only E-DONATION-DRIVE",
+  "to": "{{addr_members}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "{{donation_subject}}",
+  "notes": [
+    "One-off: the headline and the funding paragraph are specific to the news; replace both."
+  ],
+  "body": [
+    {
+      "include": "greeting"
+    },
+    "We are very pleased to share some wonderful news. **[[{{who}} FILLS IN: headline news sentence]]** [[{{who}} FILLS IN: funding / grant details paragraph]]",
+    "As you know, the Jackson Heights Orchestra does not charge membership dues. We have always believed in keeping participation accessible to every musician who wants to make music with us. To maintain that commitment, we are asking those who are able to contribute financially to please consider making a **tax-deductible donation** to support the orchestra’s future.",
+    "Even if you cannot donate at this time, you can still make a huge difference by **sharing our fundraising link** on your social media accounts and encouraging friends and family to contribute. Many employers also offer **donation matching programs** through platforms such as **Benevity**, so please take a moment to check if your company participates.",
+    "Your generosity keeps the Jackson Heights Orchestra playing, growing, and bringing beautiful music to our neighborhood.",
+    "🎶 **Make your donation today:** {{donation_url}}",
+    "With gratitude and excitement for what is ahead,",
+    "The Leadership Committee (“LC”: {{lc_names}})"
+  ]
+}

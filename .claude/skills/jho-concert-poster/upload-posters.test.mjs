@@ -343,13 +343,13 @@ describe('uploadFile', () => {
     assert.equal(mutations(f).length, 0);
   });
 
-  test('a same-named Google shortcut is "name taken by a non-poster item" and is refused, with or without replace', async () => {
+  test('a same-named Google shortcut is "name taken by a non-matching item" and is refused, with or without replace', async () => {
     // Why: replace would update the shortcut, or a Doc, as if it were the approved poster.
     const f = fakeDrive({ [CONCERT_FOLDER]: [{ id: 'SC', name: DUO_SET[0], mimeType: 'application/vnd.google-apps.shortcut' }] });
     for (const replace of [false, true]) {
       await assert.rejects(
         drv.uploadFile(CONCERT_FOLDER, await localDuo(), { replace, fetch: f.fetch, token: async () => TOKEN }),
-        /name taken by a non-poster item.*application\/vnd\.google-apps\.shortcut.*not a image\/png/,
+        /name taken by a non-matching item.*application\/vnd\.google-apps\.shortcut.*not a image\/png/,
       );
     }
     assert.equal(mutations(f).length, 0);
@@ -357,9 +357,9 @@ describe('uploadFile', () => {
 
   test('a same-named Google Doc is refused too, and a PDF stored under a .png name is not the poster', async () => {
     const doc = fakeDrive({ [CONCERT_FOLDER]: [{ id: 'DOC', name: DUO_SET[0], mimeType: 'application/vnd.google-apps.document' }] });
-    await assert.rejects(drv.uploadFile(CONCERT_FOLDER, await localDuo(), { replace: true, fetch: doc.fetch, token: async () => TOKEN }), /name taken by a non-poster item/);
+    await assert.rejects(drv.uploadFile(CONCERT_FOLDER, await localDuo(), { replace: true, fetch: doc.fetch, token: async () => TOKEN }), /name taken by a non-matching item/);
     const pdfAsPng = fakeDrive({ [CONCERT_FOLDER]: [{ id: 'PDF', name: DUO_SET[0], mimeType: 'application/pdf' }] });
-    await assert.rejects(drv.uploadFile(CONCERT_FOLDER, await localDuo(), { replace: true, fetch: pdfAsPng.fetch, token: async () => TOKEN }), /name taken by a non-poster item/);
+    await assert.rejects(drv.uploadFile(CONCERT_FOLDER, await localDuo(), { replace: true, fetch: pdfAsPng.fetch, token: async () => TOKEN }), /name taken by a non-matching item/);
     assert.equal(mutations(doc).length + mutations(pdfAsPng).length, 0);
   });
 
@@ -538,7 +538,7 @@ describe('CLI main', () => {
     assert.equal(code, 1);
     const [first] = io.report().files;
     assert.equal(first.status, 'error');
-    assert.match(first.message, /name taken by a non-poster item/);
+    assert.match(first.message, /name taken by a non-matching item/);
     assert.equal(f.writes.length, 0);
   });
 

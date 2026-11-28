@@ -1,0 +1,172 @@
+{
+  "formId": "1SEInMOEGEaMIRqviFJPwkb-Ly3hwNlIG4Gq9cJqlksc",
+  "info": {
+    "title": "Wed. 12/9/2026 Jackson Heights Orchestra (JHO) Concert Interest Form",
+    "description": "We are polling for our December 9, 2026 Jackson Heights Orchestra cycle at Blessed Sacrament in Jackson Heights, conducted by our Artistic Director, Alex Wen.\n\nFor the December cycle, weekly Tuesday rehearsals will begin on Tuesday, 10/13 from 7:15-9:45pm, with the concert itself on Wednesday, 12/9 (call time is 7pm; downbeat is 7:30pm). We ask musicians to bring their own music and music stands (however, if this is a hardship to you, please let the LC know, and they can arrange for printed parts for you). \n\nThe program will be:\n   -MOZART, Overture to The Magic Flute (2.2.2.2 - 2.2.3.0 - Timp - Str)\n   -BEACH, Bal Masque (2(=picc).2.2.2 - 4.2.0.0 - Timp.Perc2(glock/tri) - Hp - Str)\n   -CHAUSSON, Poeme (2.2.2.2 - 4.2.3.1 - Timp - Hp - Str) - featuring guest soloist, Nicholas Pappone, violin\n   -BEETHOVEN, Symphony No.1 (2.2.2.2 - 2.2.0.0 - Timp - Str)\n   -Additional holiday encores\n\nLocations: \nRehearsal Space from 10/13-12/1: 2nd floor auditorium at The Renaissance Charter School (TRCS) Jackson Heights located at 35-59 81st St, Queens, NY 11372. There are stairs and an accessible elevator to the 2nd floor. After buzzing into the building, everyone will need to present a photo ID to the security guard on duty. The space will have stackable chairs for us to set up and tear down, as we've done previously. \n 12/8 Dress Rehearsal & 12/9 Concert Day Venue: Blessed Sacrament Church in Jackson Heights at 34-43 93rd St, Jackson Heights, NY 11372\n\nPlease reply by Friday, 8/28 indicating your interest and availability to play this 12/9 concert cycle, as well as providing all the relevant information below. We aim to be in touch to announce the roster with part assignments and a link to the sheet music folder in late September. \n\nNote: This interest form is being disseminated to our full JHO musician network, which is a larger number of total musicians than is possible to host each time for each concert cycle. The Leadership Committee (LC) will be prioritizing inviting musicians to play according to a variety of factors, including: players' ability, tenure with the JHO, rehearsal availability/past reliability, and programmatic section needs. After polling our network, the LC will create a unique personnel roster email listserv notifying the musicians who are confirmed to play in this cycle along with sharing a link to the sheet music a couple weeks prior to the cycle start. If we cannot accommodate having you in this concert cycle, our hope is to see you in a future cycle! We appreciate your understanding.\n\nCan't play in this concert cycle? Save the dates for Tuesday evening rehearsals leading up to these concert dates for the rest of this 2025-26 season:\n-March 7 and 10 (Double concert in Manhattan and Queens! More details to follow.)\n-May 19\n-July 11 (outdoor pops concert)",
+    "documentTitle": "12.09.2026 JHO Concert Interest Form"
+  },
+  "settings": {
+    "emailCollectionType": "RESPONDER_INPUT"
+  },
+  "revisionId": "0000013a",
+  "responderUri": "https://docs.google.com/forms/d/e/1FAIpQLSe5Bu-EcscRjb0MMdGxGoLDmrwkZSCd5FFqS0yGFa5NMqJsSg/viewform",
+  "items": [
+    {
+      "itemId": "356acdab",
+      "title": "Full Name",
+      "questionItem": {
+        "question": {
+          "questionId": "6e60a9f2",
+          "required": true,
+          "textQuestion": {}
+        }
+      }
+    },
+    {
+      "itemId": "10e8fbec",
+      "title": "Your Pronouns (check all that apply)",
+      "questionItem": {
+        "question": {
+          "questionId": "35e40a74",
+          "required": true,
+          "choiceQuestion": {
+            "type": "CHECKBOX",
+            "options": [
+              {
+                "value": "he/him"
+              },
+              {
+                "value": "she/her"
+              },
+              {
+                "value": "they/them"
+              },
+              {
+                "isOther": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "itemId": "326a45ea",
+      "title": "Email",
+      "questionItem": {
+        "question": {
+          "questionId": "4a1f1ad5",
+          "required": true,
+          "textQuestion": {}
+        }
+      }
+    },
+    {
+      "itemId": "5b21284a",
+      "title": "Cell Phone",
+      "questionItem": {
+        "question": {
+          "questionId": "0ddc0329",
+          "required": true,
+          "textQuestion": {}
+        }
+      }
+    },
+    {
+      "itemId": "2396a773",
+      "title": "What instrument(s) do you play? If you have instruments in multiple keys, please be specific and please note which is your primary instrument.",
+      "questionItem": {
+        "question": {
+          "questionId": "2635aee3",
+          "textQuestion": {}
+        }
+      }
+    },
+    {
+      "itemId": "4d3e7994",
+      "title": "Rehearsals are on Tuesdays from 7:15-9:45pm.\n\nPlease check off which rehearsals you'd have to MISS:",
+      "questionItem": {
+        "question": {
+          "questionId": "00de7446",
+          "required": true,
+          "choiceQuestion": {
+            "type": "CHECKBOX",
+            "options": [
+              {
+                "value": "I will not miss any rehearsals :)"
+              },
+              {
+                "value": "10/13 rehearsal"
+              },
+              {
+                "value": "10/20 rehearsal"
+              },
+              {
+                "value": "10/27 rehearsal"
+              },
+              {
+                "value": "11/3 rehearsal"
+              },
+              {
+                "value": "11/10 rehearsal"
+              },
+              {
+                "value": "11/17 rehearsal"
+              },
+              {
+                "value": "12/1 rehearsal"
+              },
+              {
+                "value": "12/8 dress rehearsal (required to play the concert)"
+              },
+              {
+                "value": "Though I cannot perform this cycle, I'm open to being called to volunteer sub at rehearsal(s) where there is low attendance"
+              },
+              {
+                "value": "Unfortunately, I cannot perform at all during this cycle."
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "itemId": "7a67d1a7",
+      "title": "Are you available to perform the concert on Wednesday, December 9, 2026? (call time: 7pm; downbeat: 7:30pm)",
+      "questionItem": {
+        "question": {
+          "questionId": "78c8021d",
+          "required": true,
+          "choiceQuestion": {
+            "type": "RADIO",
+            "options": [
+              {
+                "value": "Yes, I am available."
+              },
+              {
+                "value": "No, I am not available"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "itemId": "25f4c624",
+      "title": "Comments/other?",
+      "questionItem": {
+        "question": {
+          "questionId": "0973f160",
+          "textQuestion": {
+            "paragraph": true
+          }
+        }
+      }
+    }
+  ],
+  "publishSettings": {
+    "publishState": {
+      "isPublished": true,
+      "isAcceptingResponses": true
+    }
+  }
+}

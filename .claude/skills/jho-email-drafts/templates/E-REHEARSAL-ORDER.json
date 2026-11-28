@@ -1,0 +1,67 @@
+{
+  "id": "E-REHEARSAL-ORDER",
+  "title": "Weekly rehearsal order (Conductor's Corner)",
+  "kind": "email",
+  "author": "sender",
+  "source": "2025.10.04 .. 2026.04.04 send-MM.DD JHO rehearsal order email.docx (17 drafts); sectionals: 2026.02.07 send-02.10",
+  "to": "{{roster_list}}",
+  "cc": "{{addr_lc}}",
+  "bcc": "",
+  "subject": "{{rehearsal_md}} JHO Rehearsal Order{{subject_suffix}}",
+  "notes": [
+    "Adjust the pre-filled times (computed from rehearsal.time in cycle.json with the usual agenda pattern) to the real plan; every slot needs a piece or segment.",
+    "Recruitment needs: use the concert's timings and personnel sheet."
+  ],
+  "body": [
+    {
+      "include": "greeting"
+    },
+    "[[{{who}} FILLS IN: intro text{{intro_hint}}]]",
+    {
+      "when": "first_rehearsal",
+      "blocks": [
+        {
+          "include": "sheet_music_reminder"
+        }
+      ]
+    },
+    {
+      "include": "general_info_pointer"
+    },
+    {
+      "include": "recruitment_short"
+    },
+    "**🎶 Conductor’s Corner: {{rehearsal_md}} JHO Rehearsal Order{{order_header_suffix}}** ({{doors_line}})",
+    {
+      "each": "order_rows",
+      "blocks": [
+        {
+          "p": "{{item}}",
+          "spaceAfter": 20
+        }
+      ]
+    },
+    {
+      "when": "coordinators",
+      "blocks": [
+        "**JHO Section Coordinators:**",
+        {
+          "each": "coordinators",
+          "blocks": [
+            {
+              "bullet": "{{line}}"
+            }
+          ]
+        },
+        {
+          "bullet": "_If you need to contact your coordinator the day of our rehearsal, please text or call (since there’s a chance we might not see an email)._",
+          "level": 1
+        }
+      ]
+    },
+    "[[{{who}} FILLS IN: closing line, e.g. “Happy practicing!”]]",
+    {
+      "include": "signature_block"
+    }
+  ]
+}

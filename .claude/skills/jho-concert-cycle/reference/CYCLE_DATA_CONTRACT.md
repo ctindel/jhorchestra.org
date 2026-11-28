@@ -1,0 +1,52 @@
+# Shared contract for the three new JHO skills (coordination doc, written by the orchestrator)
+
+Skills (all under /Users/ctindel/src/jhorchestra.org/.claude/skills/):
+- `jho-concert-cycle`  : from a concert date, proposes rehearsal dates + the full Asana plan (tasks, subtasks, owners, due dates, dependency chain). Writes/reads cycle.json. Calls the two skills below. DEFAULT = DRY RUN (writes a plan file for the user to review). Creating in Asana needs an explicit `--create` flag AND a confirmed plan; never run it live while building/testing.
+- `jho-email-drafts`   : from cycle.json, writes one .docx per conductor email (rough-draft skeleton: pre-filled where data exists, clearly marked blanks for Alex/Wenqi), optional upload to the concert's Drive folder. NEVER sends email.
+- `jho-interest-form`  : from cycle.json, clones the latest interest form (Drive files.copy) and patches text via Forms API batchUpdate. DEFAULT = DRY RUN; `--create` needed to actually copy. NEVER run live while building/testing.
+
+## cycle.json (one per concert; lives at `pr/<YYYYMMDD>_Concert/cycle.json`, gitignored)
+```json
+{
+  "iso": "2026-12-09", "dayname": "Wednesday", "time": "7:30 PM", "doors": "Doors 7:00 PM",
+  "season": "2026-2027",
+  "variant": "standard|summer",   // summer = Sunday pops: no dress, no sectionals; consumers must treat "no dress" as valid; written by plan.mjs/propose-calendar
+  "conductor": { "name": "Alex Wen", "title": "Artistic Director" },
+  "sender":    { "name": "Alex Wen" },
+  "coordinator": "Wenqi Li",
+  "venue": { "name": "Blessed Sacrament Church", "address": "34-43 93rd St, Jackson Heights", "parking": true },
+  "rehearsal": { "weekday": "Tuesday", "time": "<from history>", "location": "<from history, e.g. TRCS>", "sectionalsIndex": 4 /* 1-based; marks the sectionals rehearsal only when no rehearsal has kind "sectionals" */ },
+  "rehearsals": [ { "iso": "2026-10-06", "kind": "regular|sectionals|dress", "skipped": false, "note": "" } ],
+  "repertoire": [ { "composer": "Mozart", "work": "The Magic Flute — Overture", "tag": "" } ],
+  "soloists": [ { "name": "Nicholas Pappone", "instrument": "Violin" } ],
+  "links": { "generalInfo": "", "sheetMusic": "", "interestForm": "", "responses": "", "facebook": "", "instagram": "", "x": "", "surveyShort": "", "surveyLong": "" },
+  "interestForm": { "sendIso": "", "deadlineIso": "", "saveTheDates": [ "..." ] },
+  "drive": { "concertFolderId": "", "musicFolderId": "" },
+  "ownersOverride": { }
+}
+```
+Rules: dates ISO; the Drive concert folder is resolved with `.claude/skills/jho-drive/drive.mjs` (`findConcertFolder(iso)`), never guessed; missing folder = stop and ask. The poster skill's concert JSON (`jho-concert-poster/concert.<iso>.json`) is a DIFFERENT file (poster data); cycle.json may reference its repertoire but the skills must not require the poster JSON.
+
+## Owner map (single config file: `.claude/skills/jho-concert-cycle/owners.json`, role -> person)
+Roles and DEFAULTS (pending the Sunday leadership call; every default is flagged `"default": true, "pendingGroupDecision": true`):
+conductor = Alex Wen (Dec/Mar/May), Wenqi Li (July pops); assistantConductor = Wenqi Li; coordinator = Wenqi Li (all former-VY non-email tasks: roster/Master Contacts, Google Group, TRCS permits, Susan bowings coordination, paid-personnel contracting, W-9/payment follow-ups, program-book proofing/copy-edit coordination, soloist headshot/bio/W-9 collection); design = Chad Tindel (poster, IG, website graphics, flyers, JHBG newsletter image); website = Chad Tindel; mailchimp = Chad Tindel; venue = Chad Tindel (contract, insurance certificate); payments = Chad Tindel (W-9 collection to JHBG, reimbursements, YTD expenses); social = Alice Petre (post + engage; previously Liz Ionescu; email unknown, leave null and flag); musicLibrarian/sheetMusic = Alex Wen with Alice Petre (acquire, scan, upload to Drive, share), programBook = Wenqi Li (ads, compile, printer, pickup, bring to dress); lc = leadership committee (generic).
+Asana users known: Alex Wen, Wenqi Li, Chad Tindel, Alice Petre, Liz Ionescu (matched by name; emails live only in a gitignored owners.local.json). Resolve assignee by name/email at plan time via Asana API only in `--create`; the dry-run plan just shows names.
+
+## Decisions already made by the user (must be encoded)
+- Alex Wen writes and sends his own emails (Wenqi for July). Victoria Yam is NO LONGER on the leadership committee: no VY tasks/signatures/cc. The skill auto-drafts every email VY used to draft; sender fills in the week-specific details and sends. Skill never sends.
+- Calendar (defaults, user corrects each cycle): rehearsals on Tuesdays; 8 rehearsals including the dress rehearsal; dress rehearsal = the Tuesday before the Wednesday concert; first rehearsal = dress - 49 days; sectionals = 4th rehearsal (confirm each cycle); holiday weeks (e.g. Thanksgiving week) skipped and the user confirms/edits proposed dates; one-off skips (e.g. missing 10/14 in Dec 2025) can't be codified: the skill proposes, the user corrects before anything is created. Season starts in August; preparation starts ~5 months before the first (December) concert (Dec 10 2025 project's first tasks were due early July); rehearsals for the December concert usually start in October.
+- Conductor: assume Alex Wen for Dec/Mar/May and Wenqi Li for July, but the skill MUST ask/confirm who conducts and who sends emails.
+- Task coverage required (from the user): decide repertoire; acquire sheet music; scan it; upload to Google Drive; make it available to all musicians; collect W-9s and profile photos/headshots/bios of any soloist (paid soloists/guests only get W-9 + contract); poster + social graphics (skills jho-concert-poster, jho-instagram, jho-social-posts exist); send graphics to whoever needs them (JHBG newsletter etc); post on all social channels; the email to orchestra members with links to the social posts so they can amplify (a block in the dress/concert order email + a standalone send by Chad after posts are live); program notes content creation; review; prep for print; send to printer (Triboro Printing, 150 copies); pickup; bring to dress.
+- NEW required tasks: (a) upload concert info + poster to the website (existing skill `jho-squarespace-concert`, drives Squarespace via Chrome); (b) three MailChimp campaigns, templates ALREADY exist, so NO drafting: just checkable to-dos (original save-the-date, save-the-date 1 week before the concert, save-the-date the morning of the concert); original is blocked by the poster; owner mailchimp; (c) insurance certificate: task to request it from the insurer naming the venue, then send to the venue; DEFAULT = needed BEFORE the venue contract can be signed (some venues only need it before the concert; user will change per venue, all dates editable); (d) after the final program PDFs exist, a to-do to add the program to the event page for the archives: use the WEB PDF (reading order, 5.5x8.5), never the print/imposed PDF; attach as `<YYYYMMDD>_JHO_Program.pdf` via jho-squarespace-concert.
+- Dependency rules from the user: concert POSTER cannot start until (1) venue confirmed AND contracted (so insurance certificate -> venue contract signed -> poster), (2) repertoire confirmed and finalized (LC sign-off), (3) any guest soloist confirmed and contracted (+ headshot/bio). Website upload, social posts, graphics distribution and the Mailchimp originals depend on the poster. Week-before and day-of Mailchimp depend on the original. Program archive depends on the web PDF. Printer depends on print PDF. All dates are defaults and editable.
+- Interest form: the form is built from the previous concert's form (clone, Drive files.copy, then Forms API batchUpdate); DEFAULTS pending the group: collect email (as the Dec 9 2026 form does), instrument question optional; sent ~119 days before the concert (Dec/Mar ~119-126, May was 89); deadline 7-8 days after send; one reminder 6 days after the announcement (1-2 days before the deadline). Form goes in the concert's Drive folder; the response sheet must be linked manually in the Forms UI ("Link to Sheets") - the skill must say so. Fix stale text such as "2025-26 season".
+- Drive rules: every concert has its own folder under `<season> JHO Concerts` (see .claude/skills/jho-drive/); posters, email drafts and forms live in that concert folder; music goes in `MUSIC LIBRARY/<season>/<MM.DD.YYYY Concert>/<one folder per piece>`. Season starts in August.
+- Asana facts: workspace gid 1206293605468062 'Jackson Heights Orchestra'; projects named `JHO YYYY.MM.DD Concert`, one section 'To do' today, tasks with subtasks, ZERO dependencies today (the new plan should create real dependencies via the API when --create). PAT is read from a file path the user gives (e.g. /tmp/asanapat.txt); never print/store/commit it. Free Asana plan: custom fields unavailable (HTTP 402) - don't use them.
+- Inputs already researched (read them): scratchpad/asana/TEMPLATE_SPEC.md (97 per-cycle template tasks T001-T155, 8 annual A001-A008, 22 emails E01-E22, ~124 dependency edges), scratchpad/asana/SUMMARY.md + tasks_*.tsv, scratchpad/emails/EMAIL_CATALOG.md and raw/, scratchpad/gmail/INTEREST_FORM_EMAILS.md and raw/, scratchpad/forms/FORMS_SPEC.md and raw/, scratchpad/OPEN_QUESTIONS.md. (scratchpad = /private/tmp/claude-501/-Users-ctindel-src-jhorchestra-org/b30abc8c-842d-459b-8f71-e2e3fa9c6441/scratchpad/ ; it can be cleared, so COPY anything the skill needs at runtime into the skill folder under `reference/`, do not point skills at the scratchpad.)
+
+## Safety rules for building/testing (all agents)
+- No outbound writes: no Asana POST/PUT/DELETE, no Drive upload/copy/create, no Forms create/batchUpdate, no email send. Tests use injected fakes (like jho-drive's injectable fetch). Read-only live GETs are allowed only if needed to learn structure, and only with the credentials documented in `.claude/skills/jho-drive/README.md`.
+- Never print/store tokens (Drive token via `.claude/skills/jho-drive/drive.mjs`; Asana PAT only from a user-given file path).
+- Match repo conventions: ESM .mjs, node:test, dependency-free where reasonable; surgical; do not edit other skills or design-system/. Do not commit.
+- Every skill has a SKILL.md with: frontmatter name+description, intake checklist (what Claude asks the user), what it never does, dry-run first, verification section.
+- English and pronouns: refer to people with they/them unless stated; keep Chad/Alex/Wenqi references neutral in docs.

@@ -1,0 +1,125 @@
+{
+  "_comment": "role -> person (names only: no email addresses are committed; Asana users are matched by NAME at --create time; an optional gitignored owners.local.json {\"Name\": \"email\"} is merged at runtime). Every entry here is a DEFAULT pending the leadership group decision, so each is flagged default:true, pendingGroupDecision:true. Override per concert with cycle.json ownersOverride { role: 'Name' | {name,email,asana} }. summerName applies to the summer/pops variant. asana:false = not an Asana user (external): the task is created unassigned and listed under unassigned.",
+  "asanaUsersKnown": [
+    "Alex Wen",
+    "Wenqi Li",
+    "Chad Tindel",
+    "Alice Petre",
+    "Liz Ionescu"
+  ],
+  "roles": {
+    "conductor": {
+      "name": "Alex Wen",
+      "summerName": "Wenqi Li",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Confirm each cycle; cycle.json conductor wins."
+    },
+    "sender": {
+      "followsRole": "conductor",
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Who writes and sends the conductor emails; cycle.json sender wins."
+    },
+    "assistantConductor": {
+      "name": "Wenqi Li",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "coordinator": {
+      "name": "Wenqi Li",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "All non-email coordination tasks that used to sit with the former personnel coordinator: roster, Google Group, TRCS permits, Susan, paid-personnel contracting, W-9 and payment follow-ups, soloist paperwork, program-book proofing coordination."
+    },
+    "design": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "website": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "mailchimp": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "amplify": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Standalone amplify email after the posts are live."
+    },
+    "venue": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "payments": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "system": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Runs the draft-generation skills (jho-email-drafts, jho-interest-form); the draft is produced by the skill, this person triggers it."
+    },
+    "social": {
+      "name": "Alice Petre",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Previously Liz Ionescu."
+    },
+    "musicLibrarian": {
+      "name": "Alex Wen",
+      "summerName": "Alice Petre",
+      "alsoAssists": "Alice Petre",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "programBook": {
+      "name": "Wenqi Li",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true
+    },
+    "lc": {
+      "name": "Leadership Committee",
+      "asana": false,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Group role: no single Asana assignee; created unassigned."
+    },
+    "bowings": {
+      "name": "Susan",
+      "asana": false,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Paid string bowings, external."
+    },
+    "copyEditor": {
+      "name": "Vivi",
+      "asana": false,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Copy editor, external."
+    }
+  }
+}

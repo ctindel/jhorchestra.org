@@ -1,0 +1,112 @@
+{
+  "id": "E-GENERAL-INFO-REMINDERS",
+  "title": "JHO General Info Reminders (per-cycle reference doc)",
+  "kind": "document",
+  "author": "LC",
+  "source": "JHO General Info Reminders-12.10.2025 / 03.18.2026 / 05.20.2026 / 07.05.2026 cycle (Google Docs)",
+  "to": "",
+  "cc": "",
+  "bcc": "",
+  "subject": "",
+  "notes": [
+    "This is the text for the per-cycle Google Doc that every other email links to. Create the Google Doc from this text (or paste it into last cycle's doc) and put the link in cycle.json links.generalInfo.",
+    "Attendance form: make a new RSVP form per cycle, or reuse last cycle's."
+  ],
+  "body": [
+    "**Jackson Heights Orchestra (JHO) Rehearsal Reminders**",
+    "{{concert_mdy_slashes}} Concert Cycle",
+    "**Personnel Coordinator Contact Information:** _If you need to contact your coordinator the day of our rehearsal, please text or call (since we likely won’t see an email)._",
+    {
+      "when": "coordinators",
+      "blocks": [
+        {
+          "each": "coordinators",
+          "blocks": [
+            {
+              "bullet": "{{line}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "unless": "coordinators",
+      "blocks": [
+        {
+          "bullet": "[[LC FILLS IN: coordinator names, instruments, emails and cell numbers]]"
+        }
+      ]
+    },
+    "**Rehearsal Info:** {{rehearsal_weekdays}} from {{rehearsal_hours}}, doors open no earlier than {{rehearsal_doors}} ({{rehearsal_dates}})",
+    {
+      "bullet": "Rehearsal location is {{rehearsal_location}}{{rehearsal_address_link}}"
+    },
+    {
+      "bullet": "[[LC FILLS IN: rehearsal building access (ID, elevator, stairs, chairs)]]",
+      "level": 1
+    },
+    "**{{location_label}}**: {{venue_name}} at [{{venue_address}}]({{venue_maps}})",
+    {
+      "bullet": "Venue Entrance: [[LC FILLS IN: musicians’ entrance]]"
+    },
+    {
+      "when": "parking",
+      "blocks": [
+        {
+          "bullet": "Parking: [[LC FILLS IN: where to park, any fees or gate details]]"
+        }
+      ]
+    },
+    {
+      "bullet": "Concert Day Call Time: **{{call_time}}** ({{downbeat_time}} downbeat; doors open {{musician_doors}})"
+    },
+    {
+      "bullet": "Concert Dress Code: [[LC FILLS IN: dress code]]"
+    },
+    {
+      "bullet": "“Greenroom” for Instruments: [[LC FILLS IN: where instruments and cases go]]"
+    },
+    {
+      "bullet": "Post-Concert Social Hangout: [[LC FILLS IN: venue name, link and address for the post-concert hangout]] (pay on your own)"
+    },
+    "**🚩 Link to Sheet Music & Rehearsal Reminders:**",
+    "Please remember to **bring your music stand and sheet music**! All repertoire can be accessed via [**this linked Google shared folder**]({{sheet_music}}). We will not have hard copies of music available, but if this provides hardship to you, please contact your section coordinator (listed above) ASAP to let them know, and the LC can arrange to have music printed for you.",
+    {
+      "bullet": "Concert Program Order: _run time ~{{run_time}}, including intro remarks (NO intermission)_"
+    },
+    {
+      "each": "pieces",
+      "blocks": [
+        {
+          "bullet": "{{line}}",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "each": "soloists",
+      "blocks": [
+        {
+          "bullet": "Soloist: {{line}}",
+          "level": 1
+        }
+      ]
+    },
+    "_________________________",
+    "**{{concert_md}} Rotation/Roster**",
+    "{{conductor_line}}",
+    {
+      "when": "assistant_line",
+      "blocks": [
+        "{{assistant_line}}"
+      ]
+    },
+    "Rehearsal absences are noted below in parentheses",
+    "[[LC FILLS IN: roster table — PART plus one column per piece, from the concert's timings and personnel sheet]]",
+    "If your RSVP attendance has changed (i.e. you know you will miss a specific rehearsal date), please fill out [**the attendance form**]({{attendance_form}}) again with an updated RSVP of your expected rehearsal date attendance. Any other personnel questions? Feel free to email **JHO Personnel at <{{addr_personnel}}>**.",
+    {
+      "include": "recruitment_general"
+    },
+    "**“jho-social” Mailing List🎉:** We have a social mailing list for JHO members to share announcements with each other about other performances happening around the area, opportunities to perform with other local groups, or just socializing outside of official orchestra activities (<{{addr_social}}>). You can opt-in and sign up by going [HERE](https://groups.google.com/a/jhorchestra.org/g/jho-social) and click “ask to join” near the top. After signing up, if you want to send to the mailing list, you can simply send an email to <{{addr_social}}>."
+  ]
+}
