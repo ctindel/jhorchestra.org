@@ -1,5 +1,5 @@
 /**
- * Tests for drive.mjs as used by jho-interest-form: the scope allow-list, moveFile, createSpreadsheet, listNamed, the id
+ * Tests for drive.mjs as used by jho-interest-form: the scope allow-list, copyFile, moveFile, createSpreadsheet, listNamed, the id
  * check, the full plain() sanitizer, token redaction, timeouts and no-answer handling, redirect refusal, listChildren paging
  * and folder-name sanitizing. Run: node --test .claude/skills/jho-drive/*.test.mjs
  * No network: a fake fetch and a throwaway RSA key. (Kept apart from drive.test.mjs, which covers uploadFile.)
@@ -229,4 +229,42 @@ test('listNamed looks in a folder by exact name; the root alias means My Drive; 
   assert.equal(got.length, 1);
   assert.equal(new URL(calls[0]).searchParams.get('q'), "'root' in parents and name = 'N' and trashed = false");
   await assert.rejects(drv.listNamed('x', 'N', { fetch, token: async () => 'tok' }), /folder id is not a valid Google id/);
+});
+
+test('copyFile: one files.copy POST into exactly one folder, with the name, returning the copy id and its parents', async () => {
+  const calls = [];
+  const fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : undefined, signal: init.signal });
+    return reply({ id: 'COPYIDXXXXXX01', name: 'N', mimeType: 'application/vnd.google-apps.form', parents: [FOLDER] });
+  };
+  const out = await drv.copyFile(FILE_ID, { name: 'N', parents: [FOLDER] }, { fetch, token: async () => 'tok' });
+  assert.deepEqual(out, { id: 'COPYIDXXXXXX01', name: 'N', mimeType: 'application/vnd.google-apps.form', parents: [FOLDER] });
+  assert.equal(calls.length, 1, 'exactly one request');
+  assert.equal(calls[0].method, 'POST');
+  assert.match(calls[0].url, new RegExp(`/drive/v3/files/${FILE_ID}/copy\\?.*supportsAllDrives=true`));
+  assert.match(calls[0].url, /fields=id%2Cname%2CmimeType%2Cparents|fields=id,name,mimeType,parents/);
+  assert.deepEqual(calls[0].body, { name: 'N', parents: [FOLDER] });
+  assert.ok(calls[0].signal instanceof AbortSignal);
+});
+
+test('copyFile refuses a missing name, zero or several parents, and bad ids, before any request', async () => {
+  let called = false;
+  const fetch = async () => { called = true; return reply({}); };
+  const opts = { fetch, token: async () => 'tok' };
+  await assert.rejects(drv.copyFile(FILE_ID, { parents: [FOLDER] }, opts), /needs a file id and a name/);
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N' }, opts), /exactly one parent folder id/);
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N', parents: [] }, opts), /exactly one parent folder id/);
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N', parents: [FOLDER, EXTRA] }, opts), /exactly one parent folder id/);
+  await assert.rejects(drv.copyFile('../etc', { name: 'N', parents: [FOLDER] }, opts), /source file id is not a valid Google id/);
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N', parents: ['x'] }, opts), /destination folder id is not a valid Google id/);
+  assert.equal(called, false);
+});
+
+test('copyFile: a 2xx answer without a valid copy id is an error (the copy may exist); HTTP errors redact the token', async () => {
+  const noId = { fetch: async () => reply({ name: 'N', parents: [FOLDER] }), token: async () => 'tok' };
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N', parents: [FOLDER] }, noId), /copy id in the files.copy response is not a valid Google id/);
+  const denied = { fetch: async () => reply({ error: { message: 'no access for SECRET-COPY-TOKEN' } }, 403), token: async () => 'SECRET-COPY-TOKEN' };
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N', parents: [FOLDER] }, denied), (e) => /HTTP 403/.test(e.message) && !e.message.includes('SECRET-COPY-TOKEN'));
+  const nonJson = { fetch: async () => reply('<html>x</html>'), token: async () => 'tok' };
+  await assert.rejects(drv.copyFile(FILE_ID, { name: 'N', parents: [FOLDER] }, nonJson), /not JSON: the write may have succeeded/);
 });

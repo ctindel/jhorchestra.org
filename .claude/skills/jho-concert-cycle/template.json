@@ -185,7 +185,7 @@
   {
    "id": "T030",
    "group": "Personnel",
-   "title": "Create {cycle} Concert Interest Form (jho-interest-form; Drive folder, link the response sheet in the Forms UI)",
+   "title": "Create {cycle} Concert Interest Form (jho-interest-form: clone the latest form, new response sheet, verify the personnel@ notification)",
    "role": "coordinator",
    "anchor": "FS",
    "offset": -3,
@@ -193,7 +193,7 @@
     "T012"
    ],
    "when": [],
-   "notes": "Run make-form.mjs (dry run first). Builds a new form from scratch (nothing copied) and an empty response sheet in the concert folder. Link the sheet manually in Forms: Responses > Link to Sheets. Check the Settings tab (confirmation message, response limits) by hand.",
+   "notes": "Run make-form.mjs (dry run first; the source is the latest interest form, cycle.json interestForm.sourceFormId). It clones that form into the concert folder and patches the copy; it creates a new empty response sheet. Then by hand: link the new sheet (Responses > Link to Sheets), confirm the personnel@jhorchestra.org script and its trigger on the new form, submit one test response and confirm the mail arrives, then delete the test response, and check Settings.",
    "skill": "jho-interest-form"
   },
   {

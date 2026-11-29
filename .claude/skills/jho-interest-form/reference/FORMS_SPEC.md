@@ -1,6 +1,6 @@
 # JHO Google Forms spec (read-only research, 2026-11-28)
 
-Decision 2026-11-29: forms are built from scratch (section 6). The clone and copy remarks in sections 0 and 1 are the research that was considered, not the plan.
+Decision (current, coordinator, after a reversal): the default is to CLONE the most recent interest form (files.copy into the concert folder) and patch the copy; --from-scratch builds from the built-in spec. Section 6 is the plan. Sections 0 and 1 are research.
 
 Raw API dumps (verbatim, no respondent data): `raw/<name>.json`; compact text render of every form incl. full description text, options and ids: `raw/_render.txt` (same dir as this file). That render is the verbatim source for descriptions; this file summarizes and diffs.
 
@@ -152,20 +152,21 @@ PER CONCERT (placeholders):
 - Surveys: only `{MM-DD-YY}` in title (+ rehearsal-count buckets + LONG/SHORT choice).
 Known bugs worth fixing in the template: Dec 9 2026 "2025-26 season" stale in Save-the-dates; Jul form's inconsistent dates; survey Q4 description text mismatched with a radio; "up to 3" not enforced.
 
-## 6. Build plan (DECIDED 2026-11-29: from scratch, no clone)
-Decision of the user: each concert gets a brand-new Google Form built from scratch, with its own new response sheet, both filed in the concert's Drive folder. No `files.copy`, no patching of an earlier form. The implementation is `make-form.mjs` with the built-in spec `reference/interest-form.spec.json`; the sections above are research only.
-1. `forms.create` (forms.body; granted) with `info.title` and `info.documentTitle`. Only those two fields are accepted here.
-2. Drive `files.update` with `addParents` = concert folder, `removeParents` = old parent, `fields=id,parents` (drive scope; granted). The new form starts in the signed-in user's My Drive, so it is moved.
-3. `forms.batchUpdate` (forms.body): `updateFormInfo` (description, updateMask `description`), `updateSettings` (emailCollectionType), then `createItem` per question with `location.index` 0..n-1. Nothing is updated in place.
-4. Verify: `forms.get` and compare title, description, email setting and every question and option with the plan.
-5. Drive `files.create` (mimeType `application/vnd.google-apps.spreadsheet`, parents = concert folder) for the empty response sheet named `<form title> (Responses)`. No Sheets API call.
-6. The response destination cannot be set by the API. Manual step: form > Responses > Link to Sheets > Select existing spreadsheet > that sheet.
-7. The API cannot read or set the confirmation message, the one-response limit or edit-after-submit. A scratch form has Google's defaults for these. Check the Settings tab by hand.
-8. Do NOT auto-send emails. The 'send-JHO ... concert interest form email.docx' files in Drive are email-drafts material, not read here.
-Surveys are out of scope for this skill (they were clone-and-patch in the research; not built).
+## 6. Build plan (DECIDED: clone the latest form, new sheet per concert)
+Why clone: the latest interest form carries a script (add-on) that emails personnel@jhorchestra.org on every response. A Drive copy carries that script, so respondents' answers keep reaching the same personnel mailbox without re-creating the automation. Caveat: installable triggers and add-on authorization often do not carry over to a copy, so the user must authorize and test it once (the checklist does this).
+1. Source id: cycle.json `interestForm.sourceFormId` or `--source`. Never guessed; missing = stop and ask.
+2. `files.copy` (drive scope; granted) with `name` = the Drive name and `parents` = [concert folder]. One call; the copy is born in the folder.
+3. GET the copy. Its `linkedSheetId` must be absent. If present (the old sheet, or any sheet), stop with exit 3: a copy linked to a response sheet would keep sending responses there.
+4. `forms.batchUpdate` on the copy (forms.body; granted): `updateFormInfo` (title, description, mask `title,description`), `updateSettings` (emailCollectionType, only when it differs), `updateItem` (rehearsal stem and options, availability title, instrument required), `createItem` (the optional next-cycles question). The item ids are the copy's, so the requests are built against the copy.
+5. Verify: GET the copy and compare title, documentTitle, description, email setting, and every question and option with the plan.
+6. `forms.setPublishSettings` (forms.body) only when the copy is not already published and accepting responses; then GET again.
+7. Drive `files.create` (mimeType `application/vnd.google-apps.spreadsheet`, parents = concert folder) for a NEW empty response sheet named `<title> (Responses)`. Always new; never the old sheet. No Sheets API call.
+8. Manual: form > Responses > Link to Sheets > Select existing spreadsheet > the new sheet (this replaces any old link). Then the checklist: confirm the personnel@jhorchestra.org script and its trigger/authorization on the new form, submit one test response, confirm the mail arrives, delete the test response, check Settings (the API cannot set the confirmation message, one-response limit or edit-after-submit; a copy keeps the source values).
+9. `--from-scratch` (fallback): `forms.create` (title, documentTitle only), Drive `files.update` move into the folder, `batchUpdate` from the spec, verify, publish, the same new sheet and checklist. No script comes along in this mode, so the personnel script must be added by hand.
+Do NOT auto-send emails. Surveys are out of scope for this skill.
 
 ## 7. Open questions for the user
-1. Email collection: ON (Dec 9 2026 form, RESPONDER_INPUT; now the default) or OFF (all earlier forms)? Instrument question optional (now) or required?
-2. The form is created by the signed-in user (chad.tindel), so that user owns it. Is that the intended owner (the earlier forms were owned by victoria.yam or wenqi.li)?
-3. Settings the API cannot set (confirmation message, one-response limit, edit-after-submit): set them by hand in the Settings tab for each new form, or accept Google's defaults?
-4. Survey forms: out of scope here. Say if they should get the same from-scratch build.
+1. Confirm that the most recent interest form is the one to clone (its id goes in cycle.json `interestForm.sourceFormId`).
+2. Does the personnel@jhorchestra.org script need to be re-authorized on each new form? (Expected yes: triggers often do not carry over.)
+3. Email collection default: ON (Dec 9 2026 style) or OFF. A clone keeps the source's value unless the default differs, which changes it.
+4. Owner of the copy: the signed-in user (chad.tindel) owns the copy, as the earlier forms were owned by other staff.

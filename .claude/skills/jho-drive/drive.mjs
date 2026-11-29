@@ -391,6 +391,30 @@ export async function createSpreadsheet(name, parentId, opts = {}) {
   return { id, name: plain(file.name ?? name, 200), mimeType: file.mimeType, parents: file.parents ?? [] };
 }
 
+/** The MIME type Drive uses for a Google Form. */
+export const FORM_MIME = 'application/vnd.google-apps.form';
+
+/**
+ * Copy a Drive file (a Google Form) into one folder under a new name, in a single files.copy call: the copy is born in
+ * the folder, never in My Drive. parents must be exactly one valid folder id. Never retried by this helper.
+ * A copy keeps the source's settings and content, including any script or add-on bound to the form.
+ * @returns {Promise<{id: string, name: string, mimeType: string, parents: string[]}>}
+ */
+export async function copyFile(fileId, { name, parents }, opts = {}) {
+  if (!fileId || !name) throw new Error('copyFile needs a file id and a name');
+  if (!Array.isArray(parents) || parents.length !== 1 || !parents[0]) throw new Error('copyFile needs exactly one parent folder id');
+  assertId(fileId, 'source file id');
+  assertId(parents[0], 'destination folder id');
+  const file = await drive('POST', `${DRIVE}/files/${encodeURIComponent(fileId)}/copy?supportsAllDrives=true&fields=id,name,mimeType,parents`, {
+    ...opts,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, parents }),
+  });
+  // The copy may exist even when this answer is unusable: the caller checks the folder before any re-run.
+  const id = assertId(file.id, 'copy id in the files.copy response');
+  return { id, name: plain(file.name ?? name, 200), mimeType: file.mimeType, parents: file.parents ?? [] };
+}
+
 /**
  * The children of parentId with exactly this name, not trashed. parentId 'root' is the signed-in user's My Drive
  * (where a form lands before it is moved). Read-only.
