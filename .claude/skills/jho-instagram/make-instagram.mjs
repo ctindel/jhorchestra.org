@@ -51,8 +51,8 @@ const BRAND_SEASON = [
 ];
 
 /* Artboards: CSS px from the kit, rendered at deviceScaleFactor = outW / cssW. */
-const SQUARE = { cssW: 700, cssH: 700, outW: 1080, outH: 1080 };
-const STORY = { cssW: 340, cssH: (1920 * 340) / 1080, outW: 1080, outH: 1920 }; // 604.44; kit uses 604
+export const SQUARE = { cssW: 700, cssH: 700, outW: 1080, outH: 1080 };
+export const STORY ={ cssW: 340, cssH: (1920 * 340) / 1080, outW: 1080, outH: 1920 }; // 604.44; kit uses 604
 
 const UNITLESS = new Set(['lineHeight', 'fontWeight', 'opacity', 'flex', 'flexShrink', 'flexGrow', 'zIndex', 'order', 'zoom']);
 
@@ -76,13 +76,13 @@ export function css(obj) {
 }
 
 /** Wordmark: design-system component, live Playfair 900 type. Layout goes on the wrapper, appearance via props. */
-function wordmark({ color, height, align }) {
+export function wordmark({ color, height, align }) {
   return `<x-import component-from-global-scope="${NS}.Wordmark" color="${color}" height="${height}"${
     align ? ` align="${align}"` : ''}></x-import>`;
 }
 
 /** MosaicRule: design-system component. Margins go on a wrapper div (x-import drops them). */
-function mosaic(variant) {
+export function mosaic(variant) {
   return `<x-import component-from-global-scope="${NS}.MosaicRule" variant="${variant}"></x-import>`;
 }
 
@@ -126,7 +126,7 @@ function donateQR(dsp, { dark = false, size }) {
  * are for showing the tile on a page. In a PNG the radius exposes the page ground and the shadow
  * tints the notches (measured: paper and grey-tinted corner pixels). A post must be a full rectangle.
  */
-function artboard(geo, css_, inner) {
+export function artboard(geo, css_, inner) {
   return `<div class="ig-artboard" style="${css({ width: geo.cssW, height: geo.cssH, zoom: geo.outW / geo.cssW,
     ...css_, borderRadius: 0, boxShadow: 'none' })}">${inner}</div>`;
 }
@@ -313,7 +313,7 @@ ${storyTerms(`${c.dayname.slice(0, 3)} · ${c.date} · ${c.time}`, `${esc(c.venu
 }
 
 /** Standalone page around one artboard. Asset paths are relative to the page's folder (dsp). */
-function page(title, dsp, artboardHtml) {
+export function page(title, dsp, artboardHtml) {
   const d = esc(dsp);
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -372,7 +372,7 @@ export function buildGraphics(c, dsp) {
 }
 
 /** True if p is dir or inside it. Both must be real, absolute paths. */
-function isInside(dir, p) {
+export function isInside(dir, p) {
   return p === dir || p.startsWith(dir + path.sep);
 }
 

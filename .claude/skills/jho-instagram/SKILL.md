@@ -103,6 +103,38 @@ uses the same validator (`validateConcert` from `make-poster.mjs`), so the same 
 - **Kit ported, not redesigned.** Style objects are ported from `Social.jsx` one-for-one. Only the
   deliberate changes above, the fixed copy, and the JSON fills differ.
 
+## Giving Tuesday graphics
+
+Not from a concert JSON. `make-giving.mjs` writes four graphics for Giving Tuesday (Tuesday, December 1, 2026)
+into `pr/20261201_GivingTuesday/` (gitignored): variant A (paper, "Giving Tuesday" + $10,000 goal) and variant B
+(ink, "Help us reach $10,000 for the 2027 season"), each as 1080x1080 and 1080x1920. Every graphic has the QR code.
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https gofundme url>] [--allow-manage-url]
+```
+
+- **Output.** `--out` defaults to `<repo>/pr/20261201_GivingTuesday/`. It must resolve (through symlinks) to a folder
+  inside `<repo>/pr/`. HTML is written only after all four PNGs render. If a render fails, the PNGs from that run are removed.
+- **Copy is fixed in the script**, not taken from a JSON. The date, the `$10,000` goal and the link come from the brief.
+  The presenter line follows the design-system social rule in `design-system/CLAUDE.md`. No progress bar, no
+  raised-so-far figure, no "why" claim (none was supplied).
+- **The link.** The QR encodes the link from `--url`, or `GIVE_URL` if no `--url` is given. `GIVE_URL` is the brief's
+  `/manage/` URL (the organizer dashboard), which is not yet confirmed. The run refuses any `/manage/` link unless
+  `--allow-manage-url` is passed. `--url` must be https on gofundme.com. The public page is probably
+  `https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season`. Pass it with `--url` once
+  confirmed, or change `GIVE_URL`. The visible text is `gofundme.com` either way.
+- **Squares** say "Link in bio". **Stories** do not. Instead the bottom block has "Tap to give" and an empty
+  420 x 160 px area (`data-sticker-zone`) for the user's Instagram link sticker. Keep that area empty.
+- **QR** (`qr.mjs`) is dependency-free: byte mode, level M, versions 1 to 6 (the 85-byte link is version 6, 41 modules).
+  It is drawn as SVG with a 4-module quiet zone on a paper plate, so it is dark on light on both grounds.
+  Verified by decoding the rendered PNGs with macOS Vision (`VNDetectBarcodesRequest`), which returned the exact
+  link for all four graphics. There is no decoder in the repo, so that check is manual. Repeat it after any change to the URL.
+- **Checks.** Every render runs the block-overflow check from `make-instagram.mjs` and a bounds check: all content must
+  sit inside the padding, and stories inside the 250 px top and bottom safe zones. Sizes are verified after render.
+- Tests: `node --test .claude/skills/jho-instagram/make-giving.test.mjs` (QR math, copy rules, injected renderer).
+  Needs the same Playwright setup and network as the rest of this skill when you run the CLI.
+
 ## Known quirks (found while building this)
 
 1. **Story artboard is not exactly 9:16.** The kit's story is 340 x 604, and 340 x 604 is not
