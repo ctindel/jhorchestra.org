@@ -1,6 +1,7 @@
 /**
- * Tests for the scope parameter, copyFile, redirect refusal and listChildren paging in drive.mjs (used by
- * jho-interest-form). Run: node --test .claude/skills/jho-drive/*.test.mjs
+ * Tests for drive.mjs as used by jho-interest-form: the scope allow-list, moveFile, createSpreadsheet, listNamed, the id
+ * check, the full plain() sanitizer, token redaction, timeouts and no-answer handling, redirect refusal, listChildren paging
+ * and folder-name sanitizing. Run: node --test .claude/skills/jho-drive/*.test.mjs
  * No network: a fake fetch and a throwaway RSA key. (Kept apart from drive.test.mjs, which covers uploadFile.)
  *
  * Why: the Forms API needs a token with a different scope, and a copy of the interest form must never be made
@@ -66,46 +67,6 @@ test('mintAccessToken refuses any other scope (forms.body.readonly is not delega
   assert.equal(called, false);
 });
 
-test('copyFile POSTs to files/<id>/copy with name and parents, and returns the new id', async () => {
-  const calls = [];
-  const fetch = async (url, init) => {
-    calls.push({ url, init });
-    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'NEW', name: 'N', mimeType: 'application/vnd.google-apps.form' }) };
-  };
-  const out = await drv.copyFile('BASE', { name: 'N', parents: ['FOLDER'] }, { fetch, token: async () => 'tok' });
-  assert.deepEqual(out, { id: 'NEW', name: 'N', mimeType: 'application/vnd.google-apps.form' });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].init.method, 'POST');
-  assert.match(calls[0].url, /\/drive\/v3\/files\/BASE\/copy\?.*supportsAllDrives=true/);
-  assert.deepEqual(JSON.parse(calls[0].init.body), { name: 'N', parents: ['FOLDER'] });
-});
-
-test('copyFile refuses a missing destination folder or name, before any request', async () => {
-  let called = false;
-  const fetch = async () => { called = true; return { ok: true, text: async () => '{}' }; };
-  const opts = { fetch, token: async () => 'tok' };
-  await assert.rejects(drv.copyFile('BASE', { name: 'N' }, opts), /parent folder/);
-  await assert.rejects(drv.copyFile('BASE', { name: 'N', parents: [] }, opts), /parent folder/);
-  await assert.rejects(drv.copyFile('BASE', { name: 'N', parents: [''] }, opts), /parent folder/);
-  await assert.rejects(drv.copyFile('BASE', { parents: ['F'] }, opts), /name/);
-  assert.equal(called, false);
-});
-
-test('copyFile surfaces the HTTP status without echoing the token', async () => {
-  const fetch = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ error: { message: 'File not found' } }) });
-  await assert.rejects(
-    drv.copyFile('BASE', { name: 'N', parents: ['F'] }, { fetch, token: async () => 'SECRET-TOKEN' }),
-    (err) => /HTTP 404/.test(err.message) && !err.message.includes('SECRET-TOKEN'),
-  );
-});
-
-test('copyFile refuses an empty file id before any request', async () => {
-  let called = false;
-  const fetch = async () => { called = true; return { ok: true, text: async () => '{}' }; };
-  await assert.rejects(drv.copyFile('', { name: 'N', parents: ['F'] }, { fetch, token: async () => 't' }), /file id/);
-  assert.equal(called, false);
-});
-
 test('Drive and token requests refuse redirects (a redirect must not carry the bearer token elsewhere)', async () => {
   const { dir, file } = await keyFile();
   const inits = [];
@@ -132,4 +93,140 @@ test('listChildren follows pages, stops on a repeated page token and caps the pa
   const endless = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ files: [], nextPageToken: `t${count++}` }) });
   await assert.rejects(drv.listChildren('P', { fetch: endless, token: async () => 't' }), /more than 200 pages/);
   assert.equal(count, 200);
+});
+
+test('moveFile reads the current parents, then PATCHes addParents and removeParents with fields=id,parents', async () => {
+  const calls = [];
+  const replies = [
+    { parents: ['MY-ROOT-XXXX'] },
+    { id: 'FORMIDXXXXX01', parents: ['CONCERTFOLDER1'] },
+  ];
+  const fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method ?? 'GET' });
+    return { ok: true, status: 200, text: async () => JSON.stringify(replies[calls.length - 1]) };
+  };
+  const out = await drv.moveFile('FORMIDXXXXX01', 'CONCERTFOLDER1', { fetch, token: async () => 'tok' });
+  assert.deepEqual(out, { id: 'FORMIDXXXXX01', parents: ['CONCERTFOLDER1'] });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].method, 'GET');
+  assert.match(calls[0].url, /\/drive\/v3\/files\/FORMIDXXXXX01\?.*fields=parents/);
+  assert.equal(calls[1].method, 'PATCH');
+  const patch = new URL(calls[1].url);
+  assert.equal(patch.searchParams.get('addParents'), 'CONCERTFOLDER1');
+  assert.equal(patch.searchParams.get('removeParents'), 'MY-ROOT-XXXX');
+  assert.equal(patch.searchParams.get('fields'), 'id,parents');
+  assert.equal(patch.searchParams.get('supportsAllDrives'), 'true');
+});
+
+test('moveFile refuses a missing file or folder id before any request; never sends a body', async () => {
+  let called = false;
+  const fetch = async () => { called = true; return { ok: true, text: async () => '{}' }; };
+  const opts = { fetch, token: async () => 'tok' };
+  await assert.rejects(drv.moveFile('', 'CONCERTFOLDER1', opts), /file id and a destination folder/);
+  await assert.rejects(drv.moveFile('FORMIDXXXXX01', '', opts), /file id and a destination folder/);
+  assert.equal(called, false);
+});
+
+test('createSpreadsheet POSTs an empty Google Sheet with the name and the one parent, and returns its id', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'SHEETIDXXXXX1', name: 'N (Responses)', mimeType: drv.SHEET_MIME, parents: ['CONCERTFOLDER1'] }) };
+  };
+  const out = await drv.createSpreadsheet('N (Responses)', 'CONCERTFOLDER1', { fetch, token: async () => 'tok' });
+  assert.deepEqual(out, { id: 'SHEETIDXXXXX1', name: 'N (Responses)', mimeType: 'application/vnd.google-apps.spreadsheet', parents: ['CONCERTFOLDER1'] });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.method, 'POST');
+  assert.match(calls[0].url, /\/drive\/v3\/files\?.*supportsAllDrives=true/);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { name: 'N (Responses)', mimeType: 'application/vnd.google-apps.spreadsheet', parents: ['CONCERTFOLDER1'] });
+});
+
+test('createSpreadsheet refuses a missing name or parent before any request', async () => {
+  let called = false;
+  const fetch = async () => { called = true; return { ok: true, text: async () => '{}' }; };
+  const opts = { fetch, token: async () => 'tok' };
+  await assert.rejects(drv.createSpreadsheet('', 'CONCERTFOLDER1', opts), /name and a parent folder id/);
+  await assert.rejects(drv.createSpreadsheet('N', '', opts), /name and a parent folder id/);
+  assert.equal(called, false);
+});
+
+const ROOT_ID = 'MYDRIVE-ROOT';
+const EXTRA = 'OTHERPARENT1';
+const FILE_ID = 'FORMIDXXXXX01';
+const FOLDER = 'CONCERTFOLDER01';
+const reply = (body, status = 200) => ({ ok: status < 300, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+
+test('moveFile removes every other parent (extra parents too) and returns what Drive reports', async () => {
+  const calls = [];
+  const answers = [{ parents: [ROOT_ID, EXTRA] }, { id: FILE_ID, parents: [FOLDER] }];
+  const fetch = async (url, init = {}) => { calls.push({ url: String(url), method: init.method ?? 'GET', signal: init.signal }); return reply(answers[calls.length - 1]); };
+  const out = await drv.moveFile(FILE_ID, FOLDER, { fetch, token: async () => 'tok' });
+  assert.deepEqual(out, { id: FILE_ID, parents: [FOLDER] });
+  const params = new URL(calls[1].url).searchParams;
+  assert.equal(params.get('addParents'), FOLDER);
+  assert.equal(params.get('removeParents'), `${ROOT_ID},${EXTRA}`);
+  assert.ok(calls.every((c) => c.signal instanceof AbortSignal), 'every request has a timeout signal');
+});
+
+test('moveFile and createSpreadsheet refuse an id that is not a Google id, before any request', async () => {
+  let called = false;
+  const fetch = async () => { called = true; return reply({}); };
+  const opts = { fetch, token: async () => 'tok' };
+  await assert.rejects(drv.moveFile('BAD ID/../x', FOLDER, opts), /file id is not a valid Google id/);
+  await assert.rejects(drv.moveFile(FILE_ID, 'x', opts), /destination folder id is not a valid Google id/);
+  await assert.rejects(drv.createSpreadsheet('N', '../../etc', opts), /parent folder id is not a valid Google id/);
+  assert.equal(called, false);
+  assert.throws(() => drv.assertId('short'), /not a valid Google id/);
+  assert.equal(drv.assertId('abcdefghij-_09'), 'abcdefghij-_09');
+});
+
+test('createSpreadsheet: a response without a sheet id is an error (the sheet may exist), a non-sheet type is an error', async () => {
+  const noId = { fetch: async () => reply({ name: 'N', mimeType: drv.SHEET_MIME, parents: [FOLDER] }), token: async () => 'tok' };
+  await assert.rejects(drv.createSpreadsheet('N', FOLDER, noId), /sheet id in the create response is not a valid Google id/);
+  const wrongType = { fetch: async () => reply({ id: 'SHEETIDXXXXX1', name: 'N', mimeType: 'application/pdf', parents: [FOLDER] }), token: async () => 'tok' };
+  await assert.rejects(drv.createSpreadsheet('N', FOLDER, wrongType), /not a Google Sheet/);
+  const ok = { fetch: async () => reply({ id: 'SHEETIDXXXXX1', name: 'N', mimeType: drv.SHEET_MIME, parents: [FOLDER] }), token: async () => 'tok' };
+  assert.equal((await drv.createSpreadsheet('N', FOLDER, ok)).id, 'SHEETIDXXXXX1');
+});
+
+test('Drive error text that echoes the bearer token is redacted (the same rule as the Forms client)', async () => {
+  const fetch = async () => reply({ error: { message: 'denied for SECRET-TOKEN-XYZ' } }, 403);
+  await assert.rejects(
+    drv.createSpreadsheet('N', FOLDER, { fetch, token: async () => 'SECRET-TOKEN-XYZ' }),
+    (e) => /HTTP 403/.test(e.message) && e.message.includes('[redacted]') && !e.message.includes('SECRET-TOKEN-XYZ'),
+  );
+});
+
+test('a 2xx Drive answer that is not JSON says the write may have succeeded', async () => {
+  const fetch = async () => reply('<html>gateway</html>');
+  await assert.rejects(drv.createSpreadsheet('N', FOLDER, { fetch, token: async () => 'tok' }), /not JSON: the write may have succeeded/);
+});
+
+test('a Drive request with no answer (timeout) says the write may have succeeded; a non-network error passes through unchanged', async () => {
+  const timeout = async () => { const e = new Error('aborted'); e.name = 'TimeoutError'; throw e; };
+  await assert.rejects(drv.createSpreadsheet('N', FOLDER, { fetch: timeout, token: async () => 'tok' }), /got no answer.*may have succeeded/);
+  const refusal = async () => { throw new Error('dry run refused POST /drive/v3/files'); };
+  await assert.rejects(drv.createSpreadsheet('N', FOLDER, { fetch: refusal, token: async () => 'tok' }), (e) => e.message === 'dry run refused POST /drive/v3/files');
+});
+
+test('plain() strips C0 and C1 controls, zero-width characters, bidi overrides and isolates, and the BOM; it caps the length', () => {
+  assert.equal(drv.plain('a\u0007b\u009bc\u200bd\u202ee\u2066f\ufeffg\u200eh'), 'abcdefgh');
+  assert.equal(drv.plain('x'.repeat(300), 10), 'xxxxxxxxxx...');
+});
+
+test('findConcertFolder returns a sanitized name and path (a Drive name can carry bidi and control characters)', async () => {
+  const folders = { patterns: { seasonConcertParent: { ids: { '2026-2027': 'PARENTIDXXXXX1' } } }, entries: {} };
+  const fetch = async () => reply({ files: [{ id: 'CONCERTIDXXXXX1', name: 'December 9 2026 Concert - \u202eEvil\u0007', mimeType: 'application/vnd.google-apps.folder' }] });
+  const f = await drv.findConcertFolder('2026-12-09', { folders, fetch, token: async () => 'tok' });
+  assert.equal(f.name, 'December 9 2026 Concert - Evil');
+  assert.equal(f.path, 'Leadership_Committee_Shared / 2026-2027 JHO Concerts / December 9 2026 Concert - Evil');
+});
+
+test('listNamed looks in a folder by exact name; the root alias means My Drive; a bad folder id is refused', async () => {
+  const calls = [];
+  const fetch = async (url) => { calls.push(String(url)); return reply({ files: [{ id: 'STRANDEDIDXXX1', name: 'N', mimeType: 'application/vnd.google-apps.form', parents: ['root'] }] }); };
+  const got = await drv.listNamed('root', 'N', { fetch, token: async () => 'tok' });
+  assert.equal(got.length, 1);
+  assert.equal(new URL(calls[0]).searchParams.get('q'), "'root' in parents and name = 'N' and trashed = false");
+  await assert.rejects(drv.listNamed('x', 'N', { fetch, token: async () => 'tok' }), /folder id is not a valid Google id/);
 });

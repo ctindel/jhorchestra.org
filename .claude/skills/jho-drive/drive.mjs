@@ -37,6 +37,10 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const MIME = { '.png': 'image/png', '.pdf': 'application/pdf', '.docx': DOCX_MIME };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Every Google call gets this long to answer. A timeout on a write means it may still have happened: never retried. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+/** Shape of a Drive or Forms id: letters, digits, '-' and '_', at least 10 characters. */
+const ID_RE = /^[A-Za-z0-9_-]{10,}$/;
 
 /** A concert folder lookup that did not find exactly one folder. code is 'missing' or 'ambiguous'. */
 export class ConcertFolderError extends Error {
@@ -90,9 +94,36 @@ function concertNamePattern(iso) {
  * (ANSI escapes, newlines) removed and the length capped. A file name is user-controlled text, so it must not
  * write to a terminal or forge a line in a log.
  */
-function plain(value, max = 80) {
-  const clean = String(value).replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+export function plain(value, max = 200) {
+  // C0 and C1 controls, zero-width characters, bidi overrides and isolates, the BOM.
+  const clean = String(value).replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
   return clean.length > max ? `${clean.slice(0, max)}...` : clean;
+}
+
+/** Throws unless value is a Drive or Forms id. The check runs before any id goes into a URL or a body. */
+export function assertId(value, what = 'id') {
+  if (typeof value !== 'string' || !ID_RE.test(value)) {
+    throw new Error(`${what} is not a valid Google id (10+ letters, digits, '-' or '_')`);
+  }
+  return value;
+}
+
+/**
+ * True when a fetch failed without an answer: a timeout, an abort, or a network error (undici reports those as a
+ * TypeError). Anything else (a refusal from the dry-run guard, a bug) is not "no answer" and must pass through as itself.
+ */
+export function isNoAnswer(e) {
+  return e?.name === 'TimeoutError' || e?.name === 'AbortError' || e instanceof TypeError;
+}
+
+/** `secret` replaced by [redacted] wherever it appears (an API error text must not carry a bearer token out). */
+export function redact(text, secret) {
+  return secret ? String(text).split(secret).join('[redacted]') : String(text);
+}
+
+/** The path of a URL, for an error message (no query string, which can carry ids and tokens). */
+function pathOf(url) {
+  return new URL(url).pathname;
 }
 
 /** plain() and quoted, for a name in an error message. */
@@ -167,6 +198,9 @@ export async function mintAccessToken({ keyFile = KEY_FILE, fetch = globalThis.f
     redirect: 'error',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  }).catch(() => {
+    throw new Error(`token request failed before an answer (network error or a ${REQUEST_TIMEOUT_MS / 1000} s timeout)`);
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || typeof body.access_token !== 'string') {
@@ -195,19 +229,37 @@ const DEFAULT_TOKEN = tokenProvider();
 
 /** One Drive REST call. Throws with the HTTP status and the API's message on a non-2xx response. */
 async function drive(method, url, { fetch = globalThis.fetch, token = DEFAULT_TOKEN, headers = {}, body } = {}) {
-  const res = await fetch(url, { method, redirect: 'error', headers: { authorization: `Bearer ${await token()}`, ...headers }, body });
-  const text = await res.text();
+  const bearer = await token();
+  const where = `Drive ${method} ${pathOf(url)}`;
+  let res;
+  let text;
+  try {
+    res = await fetch(url, {
+      method, redirect: 'error', headers: { authorization: `Bearer ${bearer}`, ...headers }, body,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    text = await res.text();
+  } catch (e) {
+    // No answer: for a write the change may still have happened, so the caller must look before re-running.
+    if (!isNoAnswer(e)) throw e;
+    throw new Error(`${where} got no answer (${plain(redact(e?.name ?? 'error', bearer), 60)}): the write may have succeeded, check Drive before re-running`);
+  }
   if (!res.ok) {
     let detail = '';
     try {
       const message = JSON.parse(text)?.error?.message;
-      if (message) detail = `: ${plain(message, 200)}`;
+      if (message) detail = `: ${plain(redact(message, bearer), 200)}`;
     } catch {
       // Not JSON: report the status alone.
     }
-    throw new Error(`Drive ${method} ${new URL(url).pathname} failed: HTTP ${res.status}${detail}`);
+    throw new Error(`${where} failed: HTTP ${res.status}${detail}`);
   }
-  return text ? JSON.parse(text) : {};
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${where} returned HTTP ${res.status} with a body that is not JSON: the write may have succeeded, check Drive before re-running`);
+  }
 }
 
 /**
@@ -268,7 +320,9 @@ export async function findConcertFolder(iso, opts = {}) {
   const list = (items) => items.map((c) => safeName(c.name)).join(', ') || '(none)';
   if (matches.length === 1) {
     const [m] = matches;
-    return { id: m.id, name: m.name, parentId, season, path: [root, season, m.name].join(' / ') };
+    // The name comes from Drive: sanitized once here, so every caller that prints the folder gets a clean name and path.
+    const name = plain(m.name, 200);
+    return { id: assertId(m.id, 'concert folder id'), name, parentId, season, path: [root, season, name].join(' / ') };
   }
   const details = { parentId, season, wanted, path: [root, season, wanted].join(' / ') };
   if (matches.length === 0) {
@@ -297,21 +351,62 @@ export async function createFolder(parentId, name, opts = {}) {
 }
 
 /**
- * Copy a Drive file (a Google Form, say) into a folder under a new name. A copy keeps the file's settings, which the
- * Forms API cannot read. parents is required and non-empty: a copy is never left in My Drive by default.
- * @returns {Promise<{id: string, name: string, mimeType: string}>}
+ * Move a Drive file into exactly one folder: its current parents are removed (files.update removeParents) and folderId
+ * is added (addParents). The current parents are read first (files.get). One PATCH; never retried by this helper.
+ * @returns {Promise<{id: string, parents: string[]}>} the parents Drive reports after the move
  */
-export async function copyFile(fileId, { name, parents }, opts = {}) {
-  if (!fileId || !name) throw new Error('copyFile needs a file id and a name');
-  if (!Array.isArray(parents) || parents.length === 0 || parents.some((p) => !p)) {
-    throw new Error('copyFile needs at least one parent folder id');
-  }
-  const file = await drive('POST', `${DRIVE}/files/${encodeURIComponent(fileId)}/copy?supportsAllDrives=true&fields=id,name,mimeType`, {
+export async function moveFile(fileId, folderId, opts = {}) {
+  if (!fileId || !folderId) throw new Error('moveFile needs a file id and a destination folder id');
+  assertId(fileId, 'file id');
+  assertId(folderId, 'destination folder id');
+  const id = encodeURIComponent(fileId);
+  const current = await drive('GET', `${DRIVE}/files/${id}?supportsAllDrives=true&fields=parents`, opts);
+  // Every other parent is removed too (a file can have several). The caller checks the parents that come back.
+  const oldParents = (current.parents ?? []).filter((p) => p !== folderId);
+  const params = new URLSearchParams({ addParents: folderId, supportsAllDrives: 'true', fields: 'id,parents' });
+  if (oldParents.length) params.set('removeParents', oldParents.join(','));
+  const file = await drive('PATCH', `${DRIVE}/files/${id}?${params}`, opts);
+  return { id: assertId(file.id, 'file id in the move response'), parents: file.parents ?? [] };
+}
+
+/** The MIME type Drive uses for a native Google Sheet. */
+export const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+
+/**
+ * Create an empty Google Sheet (files.create, no content) under parentId. The Sheets API is not used.
+ * Never retried by this helper: a retry could make a second sheet.
+ * @returns {Promise<{id: string, name: string, mimeType: string, parents: string[]}>}
+ */
+export async function createSpreadsheet(name, parentId, opts = {}) {
+  if (!name || !parentId) throw new Error('createSpreadsheet needs a name and a parent folder id');
+  assertId(parentId, 'parent folder id');
+  const file = await drive('POST', `${DRIVE}/files?supportsAllDrives=true&fields=id,name,mimeType,parents`, {
     ...opts,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, parents }),
+    body: JSON.stringify({ name, mimeType: SHEET_MIME, parents: [parentId] }),
   });
-  return { id: file.id, name: file.name, mimeType: file.mimeType };
+  // The sheet may exist even when this answer is unusable: the caller must check the folder before any re-run.
+  const id = assertId(file.id, 'sheet id in the create response');
+  if (file.mimeType !== SHEET_MIME) throw new Error(`the created file is ${plain(file.mimeType ?? 'of no type', 80)}, not a Google Sheet`);
+  return { id, name: plain(file.name ?? name, 200), mimeType: file.mimeType, parents: file.parents ?? [] };
+}
+
+/**
+ * The children of parentId with exactly this name, not trashed. parentId 'root' is the signed-in user's My Drive
+ * (where a form lands before it is moved). Read-only.
+ * @returns {Promise<Array<{id: string, name: string, mimeType: string, parents: string[]}>>}
+ */
+export async function listNamed(parentId, name, opts = {}) {
+  const parent = parentId === 'root' ? 'root' : assertId(parentId, 'folder id');
+  const params = new URLSearchParams({
+    q: `${q(parent)} in parents and name = ${q(name)} and trashed = false`,
+    fields: 'files(id,name,mimeType,parents)',
+    pageSize: '100',
+    supportsAllDrives: 'true',
+    includeItemsFromAllDrives: 'true',
+  });
+  const page = await drive('GET', `${DRIVE}/files?${params}`, opts);
+  return page.files ?? [];
 }
 
 /** The MIME type for an uploaded file, from its extension. Only .png, .pdf and .docx (email drafts) are uploaded. */

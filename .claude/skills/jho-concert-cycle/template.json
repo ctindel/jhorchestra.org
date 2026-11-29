@@ -193,7 +193,7 @@
     "T012"
    ],
    "when": [],
-   "notes": "Run make-form.mjs (dry run first). The response sheet must be linked manually in Forms: Responses > Link to Sheets.",
+   "notes": "Run make-form.mjs (dry run first). Builds a new form from scratch (nothing copied) and an empty response sheet in the concert folder. Link the sheet manually in Forms: Responses > Link to Sheets. Check the Settings tab (confirmation message, response limits) by hand.",
    "skill": "jho-interest-form"
   },
   {

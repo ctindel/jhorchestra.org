@@ -1,0 +1,137 @@
+{
+  "name": "JHO concert-cycle interest form",
+  "builtFrom": "Wording of the Dec 9 2026 interest form (formId 1SEInMOEGEaMIRqviFJPwkb-Ly3hwNlIG4Gq9cJqlksc), read-only research. Forms are built from this file: nothing is copied.",
+  "text": {
+    "hardshipClause": "We ask musicians to bring their own music and music stands (however, if this is a hardship to you, please let the LC know, and they can arrange for printed parts for you). ",
+    "dressNote": "required to play the concert",
+    "rehearsalSpace": "2nd floor auditorium at The Renaissance Charter School (TRCS) Jackson Heights located at 35-59 81st St, Queens, NY 11372. There are stairs and an accessible elevator to the 2nd floor. After buzzing into the building, everyone will need to present a photo ID to the security guard on duty. The space will have stackable chairs for us to set up and tear down, as we've done previously. ",
+    "lcNote": "Note: This interest form is being disseminated to our full JHO musician network, which is a larger number of total musicians than is possible to host each time for each concert cycle. The Leadership Committee (LC) will be prioritizing inviting musicians to play according to a variety of factors, including: players' ability, tenure with the JHO, rehearsal availability/past reliability, and programmatic section needs. After polling our network, the LC will create a unique personnel roster email listserv notifying the musicians who are confirmed to play in this cycle along with sharing a link to the sheet music a couple weeks prior to the cycle start. If we cannot accommodate having you in this concert cycle, our hope is to see you in a future cycle! We appreciate your understanding."
+  },
+  "items": [
+    {
+      "key": "name",
+      "title": "Full Name",
+      "required": true,
+      "question": {
+        "textQuestion": {}
+      }
+    },
+    {
+      "key": "pronouns",
+      "title": "Your Pronouns (check all that apply)",
+      "required": true,
+      "question": {
+        "choiceQuestion": {
+          "type": "CHECKBOX",
+          "options": [
+            {
+              "value": "he/him"
+            },
+            {
+              "value": "she/her"
+            },
+            {
+              "value": "they/them"
+            },
+            {
+              "isOther": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "email",
+      "title": "Email",
+      "required": true,
+      "question": {
+        "textQuestion": {}
+      }
+    },
+    {
+      "key": "phone",
+      "title": "Cell Phone",
+      "required": true,
+      "question": {
+        "textQuestion": {}
+      }
+    },
+    {
+      "key": "instrument",
+      "title": "What instrument(s) do you play? If you have instruments in multiple keys, please be specific and please note which is your primary instrument.",
+      "requiredBy": "instrumentRequired",
+      "question": {
+        "textQuestion": {}
+      }
+    },
+    {
+      "key": "rehearsals",
+      "title": "Rehearsals are on {rehWeekday}s from {rtime}.\n\nPlease check off which rehearsals you'd have to MISS:",
+      "required": true,
+      "question": {
+        "choiceQuestion": {
+          "type": "CHECKBOX",
+          "options": [
+            {
+              "value": "I will not miss any rehearsals :)"
+            },
+            {
+              "$rehearsals": true
+            },
+            {
+              "value": "Though I cannot perform this cycle, I'm open to being called to volunteer sub at rehearsal(s) where there is low attendance"
+            },
+            {
+              "value": "Unfortunately, I cannot perform at all during this cycle."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "availability",
+      "title": "Are you available to perform the concert on {concertDow}, {concertLong}? (call time: {call}; downbeat: {downbeat})",
+      "required": true,
+      "question": {
+        "choiceQuestion": {
+          "type": "RADIO",
+          "options": [
+            {
+              "value": "Yes, I am available."
+            },
+            {
+              "value": "No, I am not available"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "extraCycles",
+      "enabledBy": "extraCyclesQuestion",
+      "title": "Do you anticipate being interested/available to play the following cycles during the {SEASON} Season? (We understand this may change, but an estimate really help us figure out concert programming!)",
+      "question": {
+        "choiceQuestion": {
+          "type": "CHECKBOX",
+          "options": [
+            {
+              "$saveTheDates": true
+            },
+            {
+              "isOther": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "comments",
+      "title": "Comments/other?",
+      "question": {
+        "textQuestion": {
+          "paragraph": true
+        }
+      }
+    }
+  ]
+}

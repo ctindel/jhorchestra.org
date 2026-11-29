@@ -1,5 +1,7 @@
 # JHO Google Forms spec (read-only research, 2026-11-28)
 
+Decision 2026-11-29: forms are built from scratch (section 6). The clone and copy remarks in sections 0 and 1 are the research that was considered, not the plan.
+
 Raw API dumps (verbatim, no respondent data): `raw/<name>.json`; compact text render of every form incl. full description text, options and ids: `raw/_render.txt` (same dir as this file). That render is the verbatim source for descriptions; this file summarizes and diffs.
 
 ## 0. Feasibility with the current delegation
@@ -150,21 +152,20 @@ PER CONCERT (placeholders):
 - Surveys: only `{MM-DD-YY}` in title (+ rehearsal-count buckets + LONG/SHORT choice).
 Known bugs worth fixing in the template: Dec 9 2026 "2025-26 season" stale in Save-the-dates; Jul form's inconsistent dates; survey Q4 description text mismatched with a radio; "up to 3" not enforced.
 
-## 6. Recommended templating plan
-Recommended: **Clone-latest, then patch** (not create-from-scratch).
-1. `files.copy` (drive scope; granted) of a stable BASE form (recommend Mar 18 2026 or May 20 2026; Dec 9 2026 is freshest but has email-collection ON/instrument optional/"I am" wording, so decide which behaviour is wanted), with body `{name:"MM.DD.YYYY JHO Concert Interest Form", parents:[<concert folder>]}`. Preserves unreadable settings (confirmation message, one-response limit etc.) and the theme.
-2. `forms.batchUpdate` (forms.body scope; granted): `updateFormInfo` (title+description, updateMask `title,description`) with the whole description re-rendered from a text template + placeholders; `updateItem` (by itemId, which the copy re-issues: GET the copy to map by title) for Q1/Q6/Q7 titles and options (Q6 `choiceQuestion.options` replaced wholesale; note Q1 `Rehearsals...` is a checkbox so options list is fully rewritten); `updateSettings` for emailCollectionType if desired. Note `updateItem` replaces the question's options list; set `required`.
-3. The linked response sheet is NOT created by API: either UI "Link to Sheets" (one manual step), or create a spreadsheet and Apps Script `setDestination`. Document as manual step. (Alternatively skip the sheet: responses remain viewable in Forms.)
-4. Verify: GET the copy, diff against expected, open `responderUri` in the final check; set `publishSettings` is already published after copy (verify `isPublished`/`isAcceptingResponses`).
-5. Do NOT auto-send emails (the 'send-JHO ... concert interest form email.docx' docs exist in Drive per season, e.g. 1V0Lq3TqihZDgQ1E3hvo5zRY-yok1ETJx '2025.08.13 send-JHO 12.10 concert interest form email.docx' in folder 1kTc-S3bDt8SXwWl217OviCZvJwMqjLAE; they can seed the email template, not read here).
-Fallback create-from-scratch (`forms.create` with `forms.body`): works for items only and `info.title` (create only accepts title+documentTitle; description and items go through a follow-up batchUpdate); loses unreadable settings. Use only if the base form is deleted.
-Surveys: same clone-and-patch (copy SHORT, `updateFormInfo` title date, edit Q2 bucket labels).
+## 6. Build plan (DECIDED 2026-11-29: from scratch, no clone)
+Decision of the user: each concert gets a brand-new Google Form built from scratch, with its own new response sheet, both filed in the concert's Drive folder. No `files.copy`, no patching of an earlier form. The implementation is `make-form.mjs` with the built-in spec `reference/interest-form.spec.json`; the sections above are research only.
+1. `forms.create` (forms.body; granted) with `info.title` and `info.documentTitle`. Only those two fields are accepted here.
+2. Drive `files.update` with `addParents` = concert folder, `removeParents` = old parent, `fields=id,parents` (drive scope; granted). The new form starts in the signed-in user's My Drive, so it is moved.
+3. `forms.batchUpdate` (forms.body): `updateFormInfo` (description, updateMask `description`), `updateSettings` (emailCollectionType), then `createItem` per question with `location.index` 0..n-1. Nothing is updated in place.
+4. Verify: `forms.get` and compare title, description, email setting and every question and option with the plan.
+5. Drive `files.create` (mimeType `application/vnd.google-apps.spreadsheet`, parents = concert folder) for the empty response sheet named `<form title> (Responses)`. No Sheets API call.
+6. The response destination cannot be set by the API. Manual step: form > Responses > Link to Sheets > Select existing spreadsheet > that sheet.
+7. The API cannot read or set the confirmation message, the one-response limit or edit-after-submit. A scratch form has Google's defaults for these. Check the Settings tab by hand.
+8. Do NOT auto-send emails. The 'send-JHO ... concert interest form email.docx' files in Drive are email-drafts material, not read here.
+Surveys are out of scope for this skill (they were clone-and-patch in the research; not built).
 
 ## 7. Open questions for the user
-1. Should the new template keep email collection ON (Dec 9 2026 style, RESPONDER_INPUT) or OFF (all earlier)? And instrument optional or required?
-2. Confirm the clone base: Mar 18 / May 20 (clean, stable) vs Dec 9 2026 (freshest).
-3. Which Drive folder/owner should the new form sit in (chad.tindel as owner vs the folder owner like victoria.yam/wenqi.li)? The 12/9 response sheet is owned by wenqi.li and unreadable by us.
-4. OK with a manual "Link to Sheets" step (API cannot create the response sheet)?
-5. Dec 9 2026 form still says "rest of this 2025-26 season" in Save-the-dates and omits year/time for later concerts: fix in place? (not touched)
-6. Do you also want the confirmation message / one-response / edit-after-submit values captured? These are unreadable by API; need a one-time look in the Forms UI.
-7. Survey: SHORT vs LONG default; rehearsal-count buckets per concert; fix Q4 description ("select exactly one option in each column" is stale on the radio).
+1. Email collection: ON (Dec 9 2026 form, RESPONDER_INPUT; now the default) or OFF (all earlier forms)? Instrument question optional (now) or required?
+2. The form is created by the signed-in user (chad.tindel), so that user owns it. Is that the intended owner (the earlier forms were owned by victoria.yam or wenqi.li)?
+3. Settings the API cannot set (confirmation message, one-response limit, edit-after-submit): set them by hand in the Settings tab for each new form, or accept Google's defaults?
+4. Survey forms: out of scope here. Say if they should get the same from-scratch build.

@@ -1,58 +1,68 @@
 /**
- * jho-interest-form: set up the concert-cycle interest Google Form for a new concert.
+ * jho-interest-form: build the concert-cycle interest Google Form for a new concert, from scratch.
  *
- *   node .claude/skills/jho-interest-form/make-form.mjs --data <cycle.json> [--base <formId>] [--create] [--dry-run]
+ *   node .claude/skills/jho-interest-form/make-form.mjs --data <cycle.json> [--create]
  *
- * DEFAULT IS A DRY RUN: GET the base form (read-only), build the Forms API batchUpdate requests, resolve the
- * destination folder, print before/after of every changed string, write interest-form-plan.json. Nothing is written
- * to Drive or Forms. `--create` does Drive files.copy (base -> the concert's folder) and then batchUpdate on the COPY.
+ * DEFAULT IS A DRY RUN. It resolves the concert folder (GET), lists it once and My Drive root for the same name (GET),
+ * builds the form content from the built-in spec (reference/interest-form.spec.json) and the cycle, prints it as it
+ * would be created, and writes interest-form-plan.json. It makes no write request.
  *
- * Never: submits responses, sends email, touches a response sheet or any form other than the base (read) and the copy.
- * Tokens are minted by jho-drive/drive.mjs and are never printed or written.
+ * --create runs these steps once each. Nothing is retried. A failed step stops the run (exit 3: a write may have
+ * happened), and the output names what may exist now. A state file (interest-form-state.json, next to the plan)
+ * is written before the first write and after each created item; while it exists, --create refuses.
+ *   1. forms.create                            POST  title + documentTitle (the form lands in My Drive)
+ *   2. files.update addParents/removeParents   moves the form into the concert folder
+ *   3. forms.batchUpdate                       POST  description, email setting, every question in order
+ *   4. forms.get                               GET   compared with the plan (a mismatch stops the run)
+ *   5. forms.setPublishSettings                POST  only when the form is not yet published and accepting responses
+ *   6. files.create (spreadsheet)              POST  empty response sheet '<title> (Responses)' in the concert folder
+ *   7. the announcement values file, written only after the form is published and the sheet exists
+ * No file is copied. The Forms API cannot link a response sheet, so linking it is the one manual step (printed).
+ *
+ * Never: submits responses, sends email, reads or edits an existing form or sheet, prints or stores a token.
  * Every network call goes through the injectable `fetch` / `driveToken` / `formsToken` options (tests use fakes).
  */
 import { readFile, mkdir, lstat, realpath, open } from 'node:fs/promises';
-import { constants as FS } from 'node:fs';
+import { readFileSync, constants as FS } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  SCOPE, FORMS_SCOPE, tokenProvider, findConcertFolder, listChildren, copyFile, parseIsoDate, seasonKey,
-  ConcertFolderError,
+  SCOPE, FORMS_SCOPE, REQUEST_TIMEOUT_MS, tokenProvider, findConcertFolder, listChildren, listNamed, moveFile, createSpreadsheet,
+  parseIsoDate, seasonKey, ConcertFolderError, plain, assertId, redact, isNoAnswer,
 } from '../jho-drive/drive.mjs';
 
+/** The state file next to the plan: its presence means an earlier --create ran for this concert. */
+export const STATE_FILE = 'interest-form-state.json';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '../../..');
+/** The question set and the fixed paragraphs. Wording is edited here, not in code. */
+export const SPEC_FILE = path.join(HERE, 'reference', 'interest-form.spec.json');
+export const SPEC = JSON.parse(readFileSync(SPEC_FILE, 'utf8'));
+
 /**
- * ALL defaults live here (pending the leadership-committee group call: each is flagged in the plan output).
- * Override per run with --base, --collect-email yes|no, --instrument-required, --extra-cycles-question.
+ * Knobs. Every default is pending the leadership-committee group call; the plan output flags them.
+ * Override per run with --collect-email yes|no, --instrument-required, --extra-cycles-question.
  */
 export const FORM_CONFIG = {
-  /** Dec 9 2026 interest form: the freshest 'clean' base (flagged: pending group decision). */
-  baseFormId: '1SEInMOEGEaMIRqviFJPwkb-Ly3hwNlIG4Gq9cJqlksc',
-  /** Collect the responder's email (Forms setting). Dec 9 2026 did (RESPONDER_INPUT); earlier forms did not. */
+  /** Collect the responder's email (Forms setting). The Dec 9 2026 form did (RESPONDER_INPUT). */
   collectEmail: true,
-  /** Instrument question required? Optional on the Dec 9 2026 form; required on the earlier ones. */
+  /** Instrument question required? Optional on the Dec 9 2026 form. */
   instrumentRequired: false,
-  /** Include the July form's "which 2026-27 cycles" question. Only when the user asks. */
+  /** Include the "which cycles next season" question (Jul 2026 form). Only when the user asks. */
   extraCyclesQuestion: false,
   /** Announcement is sent this many days before the concert (Dec/Mar 119-126, May 89). */
   sendLeadDays: 119,
-  /** Reply deadline is this many days after the send (7-8 observed; shared decision: 7). cycle.json values win when present. */
+  /** Reply deadline is this many days after the send (7-8 observed). cycle.json values win when present. */
   deadlineDays: 7,
   /** Reminder email this many days after the send. */
   reminderDays: 6,
   /** Used when cycle.rehearsal.time is not a clock range such as '7:15-9:45pm'. */
   rehearsalTime: '7:15-9:45pm',
-  /** Dress-rehearsal option suffix when the base form has none to copy. */
-  dressNote: 'required to play the concert',
   /** Sectionals were never labelled on past forms: they read '<M/D> rehearsal'. Set e.g. ' (sectionals)' to label. */
   sectionalsSuffix: '',
-  /** Hardship clause (present on every form except Dec 2025 and Jul 2026). */
-  hardshipClause:
-    'We ask musicians to bring their own music and music stands (however, if this is a hardship to you, please let the LC know, and they can arrange for printed parts for you). ',
   /** Concerts in these months are the last of the season: save-the-dates are for the NEXT season (Jul 2026 form). */
   seasonEndMonths: [6, 7],
-  /** Title of the optional extra question (Jul 2026 wording). */
-  extraCyclesTitle:
-    'Do you anticipate being interested/available to play the following cycles during the {SEASON} Season? (We understand this may change, but an estimate really help us figure out concert programming!)',
 };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -63,11 +73,6 @@ const MONTH_RE = MONTHS.join('|');
 
 // ---------- small pure helpers ----------
 
-/** Text from an API or file, made safe for a log line (no control characters, capped). */
-function plain(value, max = 200) {
-  const clean = String(value).replace(/[\x00-\x1f\x7f]/g, '');
-  return clean.length > max ? `${clean.slice(0, max)}...` : clean;
-}
 const dow = (iso) => { const { y, m, d } = parseIsoDate(iso); return DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; };
 const md = (iso) => { const { m, d } = parseIsoDate(iso); return `${m}/${d}`; };
 const longDate = (iso) => { const { y, m, d } = parseIsoDate(iso); return `${MONTHS[m - 1]} ${d}, ${y}`; };
@@ -83,12 +88,19 @@ function clock(text) {
   if (!m) return null;
   return `${Number(m[1])}${m[2] === '00' ? '' : `:${m[2]}`}${m[3].toLowerCase()}`;
 }
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const words = (list) => (list.length <= 2 ? list.join(' and ') : `${list.slice(0, -1).join(', ')}, and ${list.at(-1)}`);
 
+/** Fill {name} placeholders from vars. An unknown placeholder throws: spec text is never half-filled. */
+export function fill(template, vars) {
+  return template.replace(/\{(\w+)\}/g, (whole, key) => {
+    if (!(key in vars)) throw new Error(`spec placeholder ${whole} has no value`);
+    return String(vars[key]);
+  });
+}
+
 /**
- * Strings that vary per concert (dates, venue, program, season, roster ETA). Used to find text inherited from the
- * base that belongs to the previous concert.
+ * Strings that vary per concert (dates, venue, program, season, roster ETA). Used to check that the fixed spec text
+ * carries no concert-specific string.
  */
 export function extractTokens(text) {
   const out = new Set();
@@ -108,7 +120,6 @@ export function extractTokens(text) {
   add(/\b(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)s?\b/g);
   return out;
 }
-const hasToken = (text, tok) => new RegExp(`(?<![\\w/])${esc(tok)}(?![\\w/])`).test(text);
 
 // ---------- cycle.json -> values ----------
 
@@ -220,236 +231,203 @@ export function buildValues(cycle, config = FORM_CONFIG) {
   return { values, blockers, warnings };
 }
 
-// ---------- base form parsing ----------
+// ---------- the plan: the form content, built from the spec ----------
 
-/** Split the base description into its recognised paragraphs. Unrecognised structure is a blocker, never a guess. */
-export function parseBaseDescription(desc) {
-  const paras = String(desc).split('\n\n');
-  const find = (re) => paras.find((p) => re.test(p));
-  const p = {
-    note: find(/^Note:/), locations: find(/^Locations:/), schedule: find(/^For (?:the|this) \w+ cycle/),
-    reply: find(/^Please reply/), program: find(/^The program will be:/), save: find(/^Can't play in this concert cycle/),
-  };
-  const errors = [];
-  for (const k of ['note', 'locations', 'schedule', 'reply']) if (!p[k]) errors.push(`base form description has no recognisable "${k}" paragraph`);
-  const m = /^\s*-?\s*Rehearsal Space from \d{1,2}\/\d{1,2}-\d{1,2}\/\d{1,2}: (.*)$/m.exec(p.locations ?? '');
-  if (p.locations && !m) errors.push('base form Locations paragraph has no "Rehearsal Space from M/D-M/D: ..." line');
-  return { ...p, rehearsalTail: m?.[1], errors };
+/** One question as the Forms API sees it (no ids: the API assigns them). */
+function renderItem(tpl, { v, config, vars, text }) {
+  const question = structuredClone(tpl.question);
+  const choice = question.choiceQuestion;
+  if (choice) {
+    choice.options = choice.options.flatMap((o) => {
+      if (o.$rehearsals) {
+        return v.rehearsals.map((r) => ({
+          value: r.kind === 'dress' ? `${md(r.iso)} dress rehearsal (${text.dressNote})` : `${md(r.iso)} rehearsal${r.kind === 'sectionals' ? config.sectionalsSuffix : ''}`,
+        }));
+      }
+      if (o.$saveTheDates) return v.saveTheDates.map((s) => ({ value: s.replace(/^-/, '') }));
+      return [o];
+    });
+  }
+  const required = tpl.requiredBy ? !!config[tpl.requiredBy] : !!tpl.required;
+  return { title: fill(tpl.title, vars), questionItem: { question: { required, ...question } } };
 }
 
-const REHEARSAL_OPT = /^\d{1,2}\/\d{1,2} (?:dress )?rehearsal/;
-const findItem = (items, re) => items.findIndex((it) => re.test(it.title ?? ''));
-
-// ---------- the plan ----------
-
 /**
- * Build the patched form (info, settings, items), the batchUpdate requests, the human-readable change list and the
- * stale-string check. Pure: the base form object in, a plan out. Item ids come from the form passed in, so for
- * --create this is called again on the COPY (ids are re-issued by the copy).
+ * The form to create, from the cycle and the spec. Pure: no network. Returns the create body, the batchUpdate requests
+ * (description, email setting, then one createItem per question, in order) and the human-readable content.
  * @returns {object} plan
  */
-export function planForm(baseForm, cycle, config = FORM_CONFIG) {
+export function planForm(cycle, config = FORM_CONFIG, spec = SPEC) {
   const { values: v, blockers, warnings } = buildValues(cycle, config);
-  const baseInfo = baseForm.info ?? {};
-  const baseItems = baseForm.items ?? [];
-  const bd = parseBaseDescription(baseInfo.description ?? '');
-  blockers.push(...bd.errors);
+  const text = spec.text;
+  const rehearsalSpace = cycle.interestForm?.rehearsalSpaceText ?? text.rehearsalSpace;
 
-  // description
-  const paras = [];
-  paras.push(v.intro);
+  // description: the paragraphs in the order respondents read them
   const schedulePara =
     `For the ${v.month} cycle, weekly ${v.rehWeekday} rehearsals will begin on ${v.rehWeekday}, ${v.firstRehMd} from ${v.rtime}, with the concert itself on ${v.concertDow}, ${v.concertMd} ` +
-      `(call time is ${v.call}; downbeat is ${v.downbeat}). ${config.hardshipClause}`;
-  paras.push(schedulePara);
-  if (v.programLines.length) paras.push(`The program will be:\n${v.programLines.join('\n')}`);
-  const variableLocations =
-    `Rehearsal Space ${v.firstRehMd === v.lastRehMd ? `on ${v.firstRehMd}` : `from ${v.firstRehMd}-${v.lastRehMd}`}: ${cycle.interestForm?.rehearsalSpaceText ?? MISSING_IF(bd.rehearsalTail)}\n ${v.dressMd ? `${v.dressMd} Dress Rehearsal & ` : ''}${v.concertMd} Concert Day Venue: ${v.venueText}`;
-  paras.push(`Locations: \n${variableLocations}`);
+      `(call time is ${v.call}; downbeat is ${v.downbeat}). ${text.hardshipClause}`;
+  const programPara = v.programLines.length ? `The program will be:\n${v.programLines.join('\n')}` : '';
+  const locationsPara =
+    `Locations: \nRehearsal Space ${v.firstRehMd === v.lastRehMd ? `on ${v.firstRehMd}` : `from ${v.firstRehMd}-${v.lastRehMd}`}: ${rehearsalSpace}\n ` +
+      `${v.dressMd ? `${v.dressMd} Dress Rehearsal & ` : ''}${v.concertMd} Concert Day Venue: ${v.venueText}`;
   const replyPara =
     `Please reply by ${v.deadlineLabel} indicating your interest and availability to play this ${v.concertMd} concert cycle, as well as providing all the relevant information below. ` +
       `We aim to be in touch to announce the roster with part assignments and a link to the sheet music folder ${v.rosterEta}. `;
-  paras.push(replyPara);
-  paras.push(bd.note ?? MISSING('base Note paragraph'));
   let savePara = '';
   if (v.saveTheDates.length) {
     const lead = v.endOfSeason ? `in our upcoming ${v.saveSeason} season` : `for the rest of this ${v.saveSeason} season`;
     savePara = `Can't play in this concert cycle? Save the dates for ${v.rehWeekday} evening rehearsals leading up to these concert dates ${lead}:\n${v.saveTheDates.join('\n')}`;
-    paras.push(savePara);
   }
-  const description = paras.join('\n\n');
+  const description = [v.intro, schedulePara, programPara, locationsPara, replyPara, text.lcNote, savePara].filter(Boolean).join('\n\n');
 
-  // items
-  const items = structuredClone(baseItems);
-  const changes = [];
-  const requests = [];
-  const touched = new Set();
-  const edit = (idx, label, before, after) => { if (before !== after) changes.push({ label, before, after }); };
+  // questions
+  if (config.extraCyclesQuestion && v.saveTheDates.length === 0) blockers.push('--extra-cycles-question needs interestForm.saveTheDates (they become the options)');
+  const vars = {
+    concertDow: v.concertDow, concertLong: v.concertLong, call: v.call, downbeat: v.downbeat,
+    rehWeekday: v.rehWeekday, rtime: v.rtime, SEASON: v.saveSeasonKey,
+  };
+  const items = spec.items
+    .filter((tpl) => !tpl.enabledBy || config[tpl.enabledBy])
+    .map((tpl) => renderItem(tpl, { v, config, vars, text }));
+  const optionValues = items.flatMap((it) => it.questionItem.question.choiceQuestion?.options?.map((o) => o.value ?? '(Other)') ?? []);
 
-  const iInstr = findItem(items, /^What instrument/);
-  const iReh = findItem(items, /^Rehearsals are on/);
-  const iAvail = findItem(items, /^Are you available to perform/);
-  const iComments = findItem(items, /^Comments/);
-  for (const [i, what] of [[iInstr, 'instrument'], [iReh, 'rehearsals-missed'], [iAvail, 'availability'], [iComments, 'Comments']]) {
-    if (i < 0) blockers.push(`base form has no "${what}" question: cannot patch it`);
-  }
-
-  if (iInstr >= 0) {
-    const q = items[iInstr].questionItem.question;
-    const before = !!q.required;
-    if (before !== config.instrumentRequired) {
-      if (config.instrumentRequired) q.required = true; else delete q.required;
-      edit(iInstr, 'instrument question: required', String(before), String(config.instrumentRequired));
-      touched.add(`${iInstr}:questionItem.question.required`);
-    }
+  // checks on the text: no leftover placeholder, and no season label other than this concert's
+  const finalText = [description, ...items.map((it) => it.title), ...optionValues].join('\n');
+  if ([v.title, v.driveName, finalText].some((t) => t.includes('[[MISSING'))) blockers.push('the form text still contains a [[MISSING: ...]] marker');
+  const allowedSeasons = new Set([v.saveSeason, v.saveSeasonKey]);
+  const badSeasons = [...new Set([...finalText.matchAll(/\b20\d\d-\d{2,4}\b/g)].map((m) => m[0]))].filter((s) => !allowedSeasons.has(s));
+  if (badSeasons.length) {
+    blockers.push(`season label(s) ${badSeasons.map((s) => JSON.stringify(s)).join(', ')} in the form text are not this concert's season (${v.saveSeason}): the spec text is stale`);
   }
 
-  let optionsAfter = [];
-  if (iReh >= 0) {
-    const item = items[iReh];
-    const q = item.questionItem.question.choiceQuestion;
-    const oldOpts = q.options ?? [];
-    const dressOld = oldOpts.map((o) => /dress rehearsal \((.+)\)\s*$/.exec(o.value ?? '')?.[1]).find(Boolean);
-    const dressNote = dressOld ?? config.dressNote;
-    const rehLabels = v.rehearsals.map((r) => {
-      const day = md(r.iso);
-      if (r.kind === 'dress') return `${day} dress rehearsal (${dressNote})`;
-      return `${day} rehearsal${r.kind === 'sectionals' ? config.sectionalsSuffix : ''}`;
-    });
-    const wnmIdx = oldOpts.findIndex((o) => /will not miss any rehearsals/i.test(o.value ?? ''));
-    const wnm = wnmIdx >= 0 ? oldOpts[wnmIdx] : null;
-    const tails = oldOpts.filter((o, i) => i !== wnmIdx && !REHEARSAL_OPT.test(o.value ?? ''));
-    const rehOpts = rehLabels.map((value) => ({ value }));
-    q.options = wnm && wnmIdx === 0 ? [wnm, ...rehOpts, ...tails] : wnm ? [...rehOpts, wnm, ...tails] : [...rehOpts, ...tails];
-    optionsAfter = q.options.map((o) => o.value ?? '(Other)');
-    edit(iReh, 'rehearsal options', oldOpts.map((o) => o.value ?? '(Other)').join(' | '), optionsAfter.join(' | '));
-    const STEM_RE = /on \w+s from [^\s.]+/;
-    if (!STEM_RE.test(item.title)) blockers.push(`could not patch the rehearsal question: ${STEM_RE} did not match ${JSON.stringify(plain(item.title, 120))}`);
-    const stem = item.title.replace(STEM_RE, `on ${v.rehWeekday}s from ${v.rtime}`);
-    edit(iReh, 'rehearsal question', item.title, stem);
-    item.title = stem;
-    touched.add(`${iReh}:title,questionItem.question.choiceQuestion.options`);
-  }
-  if (iAvail >= 0) {
-    const item = items[iAvail];
-    const title = `Are you available to perform the concert on ${v.concertDow}, ${v.concertLong}? (call time: ${v.call}; downbeat: ${v.downbeat})`;
-    edit(iAvail, 'availability question', item.title, title);
-    item.title = title;
-    touched.add(`${iAvail}:title`);
-  }
-
-  // extra question (before Comments)
-  let extra = null;
-  let extraAt = -1;
-  if (config.extraCyclesQuestion && iComments >= 0) {
-    if (v.saveTheDates.length === 0) blockers.push('--extra-cycles-question needs interestForm.saveTheDates (they become the options)');
-    extra = {
-      title: config.extraCyclesTitle.replace('{SEASON}', v.saveSeasonKey),
-      questionItem: { question: { choiceQuestion: { type: 'CHECKBOX', options: [...v.saveTheDates.map((s) => ({ value: s.replace(/^-/, '') })), { isOther: true }] } } },
-    };
-    extraAt = iComments;
-    changes.push({ label: 'NEW question before Comments', before: '(none)', after: `${extra.title}  [options: ${v.saveTheDates.map((s) => s.replace(/^-/, '')).join(' | ')} | Other]` });
-  }
-
-  // Requests use BASE indices (the extra question is created last, so nothing shifts before it). The returned
-  // form, used for text checks, has the extra question spliced in.
-  const finalItems = structuredClone(items);
-  if (extra) finalItems.splice(extraAt, 0, { ...structuredClone(extra), itemId: '(new)' });
-
-  // info + settings changes
+  // the requests
   const emailType = config.collectEmail ? 'RESPONDER_INPUT' : 'DO_NOT_COLLECT';
-  const baseEmail = baseForm.settings?.emailCollectionType ?? 'DO_NOT_COLLECT';
-  if (baseEmail !== emailType) changes.push({ label: 'setting: emailCollectionType', before: baseEmail, after: emailType });
-  edit(-1, 'form title (respondent-visible)', baseInfo.title, v.title);
-  edit(-1, 'Drive file name', baseInfo.documentTitle ?? '', v.driveName);
-  const KEYS = [['schedule', /^For (?:the|this) \w+ cycle/], ['program', /^The program will be:/], ['locations', /^Locations:/],
-    ['reply', /^Please reply/], ['note', /^Note:/], ['save-the-dates', /^Can't play in this concert cycle/]];
-  const keyOf = (text, i) => (i === 0 ? 'intro' : KEYS.find(([, re]) => re.test(text))?.[0] ?? `other-${i}`);
-  const beforeBy = new Map(String(baseInfo.description ?? '').split('\n\n').map((t, i) => [keyOf(t, i), t]));
-  const afterBy = new Map(paras.map((t, i) => [keyOf(t, i), t]));
-  for (const key of new Set([...beforeBy.keys(), ...afterBy.keys()])) {
-    if (beforeBy.get(key) !== afterBy.get(key)) changes.push({ label: `description: ${key}`, before: beforeBy.get(key) ?? '(none)', after: afterBy.get(key) ?? '(removed)' });
-  }
-
-  // requests
-  if (baseInfo.title !== v.title || baseInfo.description !== description) {
-    requests.push({ updateFormInfo: { info: { title: v.title, description }, updateMask: 'title,description' } });
-  }
-  if (baseEmail !== emailType) requests.push({ updateSettings: { settings: { emailCollectionType: emailType }, updateMask: 'emailCollectionType' } });
-  for (const key of touched) {
-    const [i, mask] = [Number(key.split(':')[0]), key.split(':')[1]];
-    const same = JSON.stringify(items[i]) === JSON.stringify(baseItems[i]);
-    if (same) continue;
-    requests.push({ updateItem: { item: items[i], location: { index: i }, updateMask: mask } });
-  }
-  if (extra) requests.push({ createItem: { item: extra, location: { index: iComments } } });
-
-  // stale-string check: strings of the BASE's concert that are not also strings of the NEW concert's own text
-  const finalText = [v.title, description, ...finalItems.map((it) => it.title ?? ''),
-    ...finalItems.flatMap((it) => it.questionItem?.question?.choiceQuestion?.options?.map((o) => o.value ?? '') ?? [])].join('\n');
-  const baseText = [baseInfo.title, baseInfo.description, ...baseItems.map((it) => it.title ?? ''),
-    ...baseItems.flatMap((it) => it.questionItem?.question?.choiceQuestion?.options?.map((o) => o.value ?? '') ?? [])].join('\n');
-  const newOwn = [v.title, v.intro, schedulePara, v.programLines.join('\n'), variableLocations, replyPara, savePara,
-    optionsAfter.join('\n'), iReh >= 0 ? items[iReh].title : '', `Venue: ${v.venueText}`, iAvail >= 0 ? items[iAvail].title : '', extra ? extra.title : ''].join('\n');
-  const newTokens = extractTokens(newOwn);
-  const staleAll = [...extractTokens(baseText)].filter((t) => !newTokens.has(t) && hasToken(finalText, t));
-  // Dates that survive only inside inherited text (Note, hardship clause, rehearsal-space tail) are a warning; anywhere
-  // the skill rewrites, or in question text/options, they are a blocker.
-  let rewrittenText = finalText;
-  for (const piece of [bd.note, config.hardshipClause, bd.rehearsalTail]) if (piece) rewrittenText = rewrittenText.split(piece).join('');
-  const stale = staleAll.filter((t) => hasToken(rewrittenText, t));
-  const staleInherited = staleAll.filter((t) => !stale.includes(t));
-  if (stale.length) blockers.push(`stale strings from the base form remain in the patched form: ${stale.map((s) => JSON.stringify(plain(s, 60))).join(', ')}`);
-  if (staleInherited.length) warnings.push(`previous-concert strings remain in inherited text (Note / hardship / rehearsal-space paragraph): ${staleInherited.map((s) => JSON.stringify(plain(s, 60))).join(', ')}. Edit the base form or check the wording`);
-  for (const t of [v.title, v.driveName, description, finalText]) {
-    if (t.includes('[[MISSING')) { blockers.push('the patched text still contains a [[MISSING: ...]] marker'); break; }
-  }
+  const requests = [
+    { updateFormInfo: { info: { description }, updateMask: 'description' } },
+    { updateSettings: { settings: { emailCollectionType: emailType }, updateMask: 'emailCollectionType' } },
+    ...items.map((item, index) => ({ createItem: { item, location: { index } } })),
+  ];
 
   return {
-    values: v, driveName: v.driveName, title: v.title, description, settings: { emailCollectionType: emailType },
-    items: finalItems, requests, changes, blockers: [...new Set(blockers)], warnings: [...new Set(warnings)], stale,
+    values: v, title: v.title, driveName: v.driveName, sheetName: `${v.title} (Responses)`, description,
+    settings: { emailCollectionType: emailType },
+    createBody: { info: { title: v.title, documentTitle: v.driveName } },
+    items, requests,
+    blockers: [...new Set(blockers)], warnings: [...new Set(warnings)],
     defaults: {
       collectEmail: config.collectEmail, instrumentRequired: config.instrumentRequired,
       extraCyclesQuestion: config.extraCyclesQuestion,
-      flag: 'collect-email=yes, instrument optional and the base form choice are DEFAULTS pending the leadership group call',
+      flag: 'collect-email and instrument-optional are DEFAULTS pending the leadership group call',
     },
   };
 }
-/** The rehearsal-space tail, or a visible marker when the base had none (a blocker is already recorded). */
-function MISSING_IF(tail) { return tail ?? MISSING('rehearsal space text from base'); }
+
+/** The part of a question that must match after the build: title, required, kind and option values. */
+function sig(item) {
+  const q = item.questionItem?.question ?? {};
+  const kind = q.choiceQuestion ? `choice:${q.choiceQuestion.type}` : q.textQuestion ? (q.textQuestion.paragraph ? 'paragraph' : 'short') : '?';
+  return { title: item.title ?? '', required: !!q.required, kind, options: (q.choiceQuestion?.options ?? []).map((o) => o.value ?? '(Other)') };
+}
+
+/**
+ * Compare the form Google returns with the plan. Returns the names of what differs (empty when it matches).
+ * @returns {string[]}
+ */
+export function verifyForm(got, plan) {
+  const mismatches = [];
+  if (got.info?.title !== plan.title) mismatches.push('title');
+  if (got.info?.documentTitle !== plan.driveName) mismatches.push('documentTitle');
+  if (got.info?.description !== plan.description) mismatches.push('description');
+  if ((got.settings?.emailCollectionType ?? 'DO_NOT_COLLECT') !== plan.settings.emailCollectionType) mismatches.push('emailCollectionType');
+  if (JSON.stringify((got.items ?? []).map(sig)) !== JSON.stringify(plan.items.map(sig))) mismatches.push('questions');
+  return mismatches;
+}
+
+/** True when Google reports the form published and accepting responses. */
+export function isPublished(form) {
+  const s = form.publishSettings?.publishState;
+  return s?.isPublished === true && s?.isAcceptingResponses === true;
+}
+
+/**
+ * The responder URL, only when it is an https link under docs.google.com/forms/. Anything else is refused before it
+ * is written to a file the email skill will read.
+ * @returns {string} the URL
+ */
+export function responderUrl(value) {
+  let url;
+  try { url = new URL(String(value)); } catch {
+    throw new Error('the form has no valid responder URL (none returned, or not a URL)');
+  }
+  if (url.protocol !== 'https:' || url.hostname !== 'docs.google.com' || !url.pathname.startsWith('/forms/')) {
+    throw new Error(`the responder URL is not a docs.google.com form link: ${plain(value, 80)}`);
+  }
+  return url.href;
+}
+
+/**
+ * The dry-run guard: any non-GET is refused before it leaves the process. Used for every Drive and Forms call in a dry run.
+ * @returns {(url: string, init?: object) => Promise<any>}
+ */
+export function dryRunGuard(fetch) {
+  return (url, init = {}) => {
+    if ((init.method ?? 'GET') !== 'GET') throw new Error(`dry run refused ${init.method} ${new URL(url).pathname}`);
+    return fetch(url, init);
+  };
+}
 
 // ---------- Forms API client ----------
 
 /**
- * Minimal Forms API client. `readOnly` makes any non-GET throw before a request is made (dry run).
+ * Minimal Forms API client. `readOnly` makes any non-GET throw before a request is made (dry run). Every call has a
+ * timeout; a call that gets no answer, or a 2xx answer that is not JSON, may still have written, and says so.
  */
 export function formsClient({ fetch = globalThis.fetch, token, readOnly = false }) {
   async function call(method, url, body) {
     if (readOnly && method !== 'GET') throw new Error(`read-only Forms client refused ${method}`);
-    const res = await fetch(url, {
-      method,
-      redirect: 'error',
-      headers: { authorization: `Bearer ${await token()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const text = await res.text();
+    const bearer = await token();
+    const where = `Forms ${method} ${new URL(url).pathname}`;
+    let res;
+    let text;
+    try {
+      res = await fetch(url, {
+        method,
+        redirect: 'error',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        headers: { authorization: `Bearer ${bearer}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      text = await res.text();
+    } catch (e) {
+      if (!isNoAnswer(e)) throw e;
+      throw new Error(`${where} got no answer (${plain(redact(e?.name ?? 'error', bearer), 60)}): the write may have succeeded, check Drive before re-running`);
+    }
     if (!res.ok) {
       let detail = '';
-      try { const m = JSON.parse(text)?.error?.message; if (m) detail = `: ${plain(m)}`; } catch { /* status only */ }
-      throw new Error(`Forms ${method} ${new URL(url).pathname} failed: HTTP ${res.status}${detail}`);
+      try { const m = JSON.parse(text)?.error?.message; if (m) detail = `: ${plain(redact(m, bearer))}`; } catch { /* status only */ }
+      throw new Error(`${where} failed: HTTP ${res.status}${detail}`);
     }
-    return text ? JSON.parse(text) : {};
+    if (!text) return {};
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(`${where} returned HTTP ${res.status} with a body that is not JSON: the write may have succeeded, check Drive before re-running`);
+    }
   }
+  const idPath = (formId) => encodeURIComponent(assertId(formId, 'form id'));
   return {
-    get: (formId) => call('GET', `${FORMS}/${encodeURIComponent(formId)}`),
-    batchUpdate: (formId, requests) => call('POST', `${FORMS}/${encodeURIComponent(formId)}:batchUpdate`, { includeFormInResponse: false, requests }),
+    create: (body) => call('POST', FORMS, body),
+    get: (formId) => call('GET', `${FORMS}/${idPath(formId)}`),
+    batchUpdate: (formId, requests) => call('POST', `${FORMS}/${idPath(formId)}:batchUpdate`, { includeFormInResponse: false, requests }),
+    setPublishSettings: (formId) => call('POST', `${FORMS}/${idPath(formId)}:setPublishSettings`, {
+      publishSettings: { publishState: { isPublished: true, isAcceptingResponses: true } },
+      updateMask: 'publishState',
+    }),
   };
 }
 
 // ---------- file confinement ----------
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(HERE, '../../..');
 /** Output (plan, announcement values: they hold the form's edit/responder URLs) may only go under <repo>/pr/. */
 export const DEFAULT_ROOTS = { out: [path.join(REPO, 'pr')], data: [path.join(REPO, 'pr'), path.join(HERE, 'fixtures')] };
 
@@ -476,14 +454,40 @@ async function confined(p, roots, what) {
   }
   throw new Error(`${what} ${plain(p, 120)} is outside the allowed folder(s): ${roots.map((r) => path.relative(REPO, r) || r).join(', ')}`);
 }
-/** Write a file without following or replacing a symlink. */
+/**
+ * Write a file without following or replacing a symlink. Mode 0600: the plan, the state and the values hold form and
+ * sheet URLs, so they are private to the user.
+ */
 async function safeWrite(file, text) {
   try {
     const st = await lstat(file);
     if (!st.isFile()) throw new Error(`refusing to overwrite ${plain(file, 120)}: not a regular file (symlink?)`);
   } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const fh = await open(file, FS.O_WRONLY | FS.O_CREAT | FS.O_TRUNC | FS.O_NOFOLLOW, 0o644);
-  try { await fh.writeFile(text); } finally { await fh.close(); }
+  const fh = await open(file, FS.O_WRONLY | FS.O_CREAT | FS.O_TRUNC | FS.O_NOFOLLOW, 0o600);
+  try {
+    await fh.chmod(0o600);
+    await fh.writeFile(text);
+  } finally { await fh.close(); }
+}
+
+/** The state of an earlier --create for this concert, or null when there is none. */
+export async function priorState(outDir) {
+  const file = path.join(outDir, STATE_FILE);
+  try {
+    await lstat(file);
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+  let s = {};
+  try { s = JSON.parse(await readFile(file, 'utf8')); } catch { /* unreadable: reported as such */ }
+  return {
+    file,
+    status: plain(s.status ?? 'unreadable', 40),
+    formId: s.formId ? plain(s.formId, 60) : null,
+    sheetId: s.sheetId ? plain(s.sheetId, 60) : null,
+    steps: Array.isArray(s.steps) ? s.steps.map((x) => plain(x, 30)).join(', ') : '',
+  };
 }
 
 // ---------- CLI ----------
@@ -494,8 +498,8 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--data') o.data = take(i++, a);
-    else if (a === '--base') o.base = take(i++, a);
     else if (a === '--out') o.out = take(i++, a);
+    else if (a === '--base') throw new Error('--base was removed: the form is built from the spec file and nothing is copied from a base form');
     else if (a === '--collect-email') { const x = take(i++, a); if (!['yes', 'no'].includes(x)) throw new Error('--collect-email must be yes or no'); o.collectEmail = x === 'yes'; }
     else if (a === '--instrument-required') o.instrumentRequired = true;
     else if (a === '--extra-cycles-question') o.extraCycles = true;
@@ -512,25 +516,35 @@ export function parseArgs(argv) {
 function render(plan, ctx) {
   const L = [];
   L.push(`${ctx.create ? 'CREATE' : 'DRY RUN'}: interest form for ${plan.values.iso}`);
-  L.push(`  base form      : ${ctx.baseId}`);
-  L.push(`  destination    : ${ctx.folder.path} (${ctx.folder.id})`);
-  L.push(`  new Drive name : ${plan.driveName}`);
-  L.push(`  defaults       : collect email=${plan.defaults.collectEmail ? 'yes' : 'no'}, instrument ${plan.defaults.instrumentRequired ? 'required' : 'optional'} (pending group decision)`);
-  L.push('');
-  L.push(`CHANGES (${plan.changes.length}):`);
-  for (const c of plan.changes) { L.push(`- ${c.label}`, `    before: ${JSON.stringify(c.before)}`, `    after : ${JSON.stringify(c.after)}`); }
-  L.push('', `batchUpdate requests: ${plan.requests.map((r) => Object.keys(r)[0]).join(', ') || '(none)'}`);
+  L.push(`  built from    : ${path.relative(REPO, SPEC_FILE)} (no form is copied)`);
+  L.push(`  destination   : ${plain(ctx.folder.path, 300)} (${plain(ctx.folder.id, 60)})`);
+  L.push(`  form title   : ${plan.title}`);
+  L.push(`  Drive name    : ${plan.driveName}`);
+  L.push(`  response sheet: "${plan.sheetName}" (created empty in the same folder)`);
+  L.push(`  defaults      : collect email=${plan.defaults.collectEmail ? 'yes' : 'no'}, instrument ${plan.defaults.instrumentRequired ? 'required' : 'optional'} (pending group decision)`);
+  L.push('', 'DESCRIPTION:', plan.description, '');
+  L.push(`QUESTIONS (${plan.items.length}):`);
+  plan.items.forEach((it, i) => {
+    const q = it.questionItem.question;
+    const choice = q.choiceQuestion;
+    const kind = choice ? choice.type.toLowerCase() : q.textQuestion?.paragraph ? 'paragraph' : 'short text';
+    const opts = choice ? `; options: ${choice.options.map((o) => o.value ?? '(Other)').join(' | ')}` : '';
+    L.push(`  ${i + 1}. ${it.title} [${q.required ? 'required' : 'optional'}, ${kind}${opts}]`);
+  });
+  const creates = plan.requests.filter((r) => r.createItem).length;
+  L.push('', `requests: forms.create, then batchUpdate (updateFormInfo, updateSettings, createItem x${creates}); Drive move; Drive sheet create`);
   if (plan.warnings.length) L.push('', 'WARNINGS:', ...plan.warnings.map((w) => `  ! ${w}`));
   if (plan.blockers.length) L.push('', 'BLOCKERS (--create refuses):', ...plan.blockers.map((b) => `  X ${b}`));
   return L.join('\n');
 }
 
 /**
- * Run the CLI. Returns the exit code (0 ok; 1 blockers, refusal or error; 2 concert folder missing/ambiguous; 3 copy made but patch failed (UNPATCHED)).
+ * Run the CLI. Returns the exit code: 0 ok; 1 blockers, refusal or error before any write; 2 concert folder
+ * missing or ambiguous; 3 a write may have happened and a later step failed or did not verify (the output names what may exist).
  */
 export async function main(argv, {
   fetch = globalThis.fetch, driveToken, formsToken, stdout = process.stdout, stderr = process.stderr, folders,
-  config = FORM_CONFIG, roots = DEFAULT_ROOTS,
+  config = FORM_CONFIG, spec = SPEC, roots = DEFAULT_ROOTS,
 } = {}) {
   const out = (s) => stdout.write(`${s}\n`);
   const err = (s) => stderr.write(`${s}\n`);
@@ -542,17 +556,13 @@ export async function main(argv, {
       ...(args.instrumentRequired ? { instrumentRequired: true } : {}),
       ...(args.extraCycles ? { extraCyclesQuestion: true } : {}),
     };
-    const baseId = args.base ?? cfg.baseFormId;
     const dataReal = await confined(args.data, roots.data, '--data');
     const cycle = JSON.parse(await readFile(dataReal, 'utf8'));
     // Output stays under pr/ (gitignored): never beside a fixture, never outside the repo's pr/.
     const outDir = await confined(args.out ?? path.dirname(dataReal), roots.out, args.out ? '--out' : 'output folder (pass --out under pr/)');
 
     // Dry run: any non-GET through the Drive helpers is refused before it leaves the process.
-    const guarded = args.create ? fetch : (url, init = {}) => {
-      if ((init.method ?? 'GET') !== 'GET') throw new Error(`dry run refused ${init.method} ${new URL(url).pathname}`);
-      return fetch(url, init);
-    };
+    const guarded = args.create ? fetch : dryRunGuard(fetch);
     const dTok = driveToken ?? tokenProvider({ scope: SCOPE });
     const fTok = formsToken ?? tokenProvider({ scope: FORMS_SCOPE });
     const dopts = { fetch: guarded, token: dTok };
@@ -571,63 +581,126 @@ export async function main(argv, {
       return 1;
     }
 
-    const base = await forms.get(baseId);
-    const plan = planForm(base, cycle, cfg);
-    const clash = (await listChildren(folder.id, dopts)).filter((c) => c.name === plan.driveName);
+    const plan = planForm(cycle, cfg, spec);
+    // One listing of the concert folder: a same-named form or sheet there means an earlier run, so refuse.
+    const taken = new Set([plan.driveName, plan.sheetName, plan.title]);
+    const clash = (await listChildren(folder.id, dopts)).filter((c) => taken.has(c.name));
     if (clash.length) {
-      plan.blockers.push(`a file named "${plan.driveName}" already exists in the concert folder: not creating a duplicate. ` +
-        `If a previous --create failed, it may be an UNPATCHED copy: ${clash.map((c) => `https://docs.google.com/forms/d/${plain(c.id, 60)}/edit`).join(', ')} (delete it or fix it by hand, then re-run)`);
+      plan.blockers.push(
+        `the concert folder already has ${clash.map((c) => `"${plain(c.name, 80)}" (id ${plain(c.id, 60)}, ${plain(c.mimeType, 60)})`).join(', ')}: ` +
+        'not creating a second interest form or sheet. If an earlier --create stopped part way, check those files and delete or fix them by hand, then re-run.',
+      );
     }
+    // A form that a failed create or move left in My Drive is outside the concert folder: look at the root as well.
+    const rootClash = await listNamed('root', plan.driveName, dopts);
+    if (rootClash.length) {
+      plan.blockers.push(
+        `My Drive (outside the concert folder) already has ${rootClash.map((c) => `"${plain(c.name, 80)}" (id ${plain(c.id, 60)})`).join(', ')}: ` +
+        'a form left there by an earlier failed --create. Move it into the concert folder or delete it by hand, then re-run.',
+      );
+    }
+    // An earlier --create for this concert left a state file: --create refuses while it exists (dry run only notes it).
+    const prior = await priorState(outDir);
+    const priorMsg = prior && `${path.relative(REPO, prior.file)} records an earlier --create for this concert (status ${prior.status}; ` +
+      `form ${prior.formId ?? 'none'}; sheet ${prior.sheetId ?? 'none'}; steps: ${prior.steps || 'none'}). Check the form and sheet in Drive first. ` +
+      'To run --create again for this concert, delete or move that state file after checking.';
+    if (prior && args.create) plan.blockers.push(priorMsg);
 
-    const ctx = { create: args.create, baseId, folder };
-    out(render(plan, ctx));
+    out(render(plan, { create: args.create, folder }));
+    if (prior && !args.create) out(`\nNOTE: ${priorMsg}\n  --create will refuse until that state file is removed.`);
     await mkdir(outDir, { recursive: true });
     const planFile = path.join(outDir, 'interest-form-plan.json');
     const planDoc = {
-      mode: args.create ? 'create' : 'dry-run', baseFormId: baseId, destination: folder, driveName: plan.driveName,
-      defaults: plan.defaults, changes: plan.changes, requests: plan.requests, warnings: plan.warnings, blockers: plan.blockers,
+      mode: args.create ? 'create' : 'dry-run', destination: folder, title: plan.title, driveName: plan.driveName, sheetName: plan.sheetName,
+      defaults: plan.defaults, requests: { createForm: plan.createBody, batchUpdate: plan.requests }, warnings: plan.warnings, blockers: plan.blockers,
     };
     await safeWrite(planFile, `${JSON.stringify(planDoc, null, 2)}\n`);
     out(`\nplan written: ${planFile}`);
 
-    if (plan.blockers.length) { err(`\nREFUSED: ${plan.blockers.length} blocker(s) above. Nothing was copied or changed.`); return 1; }
-    if (!args.create) { out('\nDry run only: nothing was copied or changed. Re-run with --create after the user approves this plan.'); return 0; }
+    if (plan.blockers.length) { err(`\nREFUSED: ${plan.blockers.length} blocker(s) above. Nothing was created or changed.`); return 1; }
+    if (!args.create) { out('\nDry run only: nothing was created or changed. Re-run with --create after the user approves this plan.'); return 0; }
     if (plan.warnings.length && !args.acceptWarnings) {
       err(`\nREFUSED: ${plan.warnings.length} warning(s) above. Fix cycle.json, or re-run with --accept-warnings once the user has seen them.`);
       return 1;
     }
+    return await createInDrive({ plan, folder, forms, dopts, outDir, out, err });
+  } catch (e) {
+    err(`error: ${plain(e.message, 600)}`);
+    return 1;
+  }
+}
 
-    // Create: copy, then patch the COPY (never the base).
-    const copy = await copyFile(baseId, { name: plan.driveName, parents: [folder.id] }, dopts);
-    if (!copy.id || copy.id === baseId) throw new Error('copy returned the base form id: refusing to patch');
-    const copyEdit = `https://docs.google.com/forms/d/${copy.id}/edit`;
-    let real; let done; const mismatches = [];
-    try {
-      const copyForm = await forms.get(copy.id);
-      real = planForm(copyForm, cycle, cfg);
-      if (real.blockers.length) throw new Error(`the copy ${copy.id} failed the checks (${real.blockers.join('; ')}); it was left unpatched in the concert folder`);
-      if (real.requests.length) await forms.batchUpdate(copy.id, real.requests);
-      done = await forms.get(copy.id);
-      if (done.info?.title !== real.title) mismatches.push('title');
-      if (done.info?.description !== real.description) mismatches.push('description');
-      if ((done.settings?.emailCollectionType ?? 'DO_NOT_COLLECT') !== real.settings.emailCollectionType) mismatches.push('emailCollectionType');
-      const iReh = findItem(done.items ?? [], /^Rehearsals are on/);
-      const gotOpts = (done.items?.[iReh]?.questionItem?.question?.choiceQuestion?.options ?? []).map((o) => o.value ?? '(Other)');
-      const wantOpts = real.items[findItem(real.items, /^Rehearsals are on/)].questionItem.question.choiceQuestion.options.map((o) => o.value ?? '(Other)');
-      if (JSON.stringify(gotOpts) !== JSON.stringify(wantOpts)) mismatches.push('rehearsal options');
-    } catch (e) {
-      err(`\nUNPATCHED: the copy was made but patching or re-reading it failed (${plain(e.message, 300)}).`);
-      err(`  copy file id : ${copy.id}`);
-      err(`  copy edit URL: ${copyEdit}`);
-      err('  UNPATCHED: delete or fix by hand (open the copy and check it first). The base form was not touched. Re-running will refuse (same-name clash) until the copy is deleted.');
-      return 3;
+/**
+ * The --create writes, in order. Each runs once. A failure stops the run and names what may exist now (exit 3, or 1
+ * when the failure came before the first write).
+ * @returns {Promise<number>} exit code
+ */
+async function createInDrive({ plan, folder, forms, dopts, outDir, out, err }) {
+  const stateFile = path.join(outDir, STATE_FILE);
+  const editUrl = (id) => `https://docs.google.com/forms/d/${id}/edit`;
+  const folderName = plain(folder.name, 200);
+  const steps = [];
+  const writeState = (status, formId = null, sheetId = null) => safeWrite(stateFile, `${JSON.stringify({
+    status, formId, sheetId, folderId: folder.id, driveName: plan.driveName, sheetName: plan.sheetName, steps: [...steps],
+    updated: new Date().toISOString(),
+  }, null, 2)}\n`);
+  let formId = null;
+  let sheet = null;
+  let publishCalled = false;
+  let step = 'state';
+  try {
+    // A marker before the first write: a run that dies during forms.create still blocks the next run.
+    await writeState('creating');
+    step = 'create';
+    const made = await forms.create(plan.createBody);
+    formId = assertId(made.formId, 'form id in the forms.create response');
+    steps.push('create');
+    await writeState('in-progress', formId);
+
+    step = 'move';
+    const moved = await moveFile(formId, folder.id, dopts);
+    step = 'moved-parents';
+    if (moved.parents.length !== 1 || moved.parents[0] !== folder.id) {
+      throw new Error(`moved, but parents are [${moved.parents.map((p) => plain(p, 60)).join(', ')}]: expected only the concert folder`);
     }
-    const editUrl = `https://docs.google.com/forms/d/${copy.id}/edit`;
-    const publicUrl = done.responderUri ?? null;
+    steps.push('move');
+    await writeState('in-progress', formId);
+
+    step = 'batchUpdate';
+    await forms.batchUpdate(formId, plan.requests);
+    steps.push('batchUpdate');
+
+    step = 'verify';
+    let done = await forms.get(formId);
+    const mismatches = verifyForm(done, plan);
+    if (mismatches.length) throw new Error(`the form does not match the plan in: ${mismatches.join(', ')}`);
+    steps.push('verify');
+
+    step = 'publish';
+    if (!isPublished(done)) {
+      publishCalled = true;
+      await forms.setPublishSettings(formId);
+      done = await forms.get(formId);
+      if (!isPublished(done)) throw new Error('the form is not published and accepting responses, even after setPublishSettings');
+    }
+    steps.push('publish');
+
+    step = 'sheet';
+    sheet = await createSpreadsheet(plan.sheetName, folder.id, dopts);
+    if (sheet.parents.length !== 1 || sheet.parents[0] !== folder.id) {
+      throw new Error(`the sheet is in parents [${sheet.parents.map((p) => plain(p, 60)).join(', ')}], not only the concert folder`);
+    }
+    steps.push('sheet');
+    await writeState('in-progress', formId, sheet.id);
+
+    step = 'values';
+    const publicUrl = responderUrl(done.responderUri ?? made.responderUri);
     const v = plan.values;
+    const valuesFile = path.join(outDir, 'interest-form-announcement-values.json');
     const announce = {
-      status: 'created', formId: copy.id, formEditUrl: editUrl, formUrl: publicUrl, driveName: plan.driveName,
-      driveFolder: { id: folder.id, name: folder.name }, concertIso: v.iso, concertDate: v.concertLong, concertWeekday: v.concertDow,
+      status: 'created', formId, formEditUrl: editUrl(formId), formUrl: publicUrl, driveName: plan.driveName, title: plan.title,
+      responseSheetId: sheet.id, responseSheetName: sheet.name, responseSheetUrl: `https://docs.google.com/spreadsheets/d/${sheet.id}/edit`,
+      driveFolder: { id: folder.id, name: folderName }, concertIso: v.iso, concertDate: v.concertLong, concertWeekday: v.concertDow,
       sendIso: v.sendIso, reminderIso: v.reminderIso, deadlineIso: v.deadlineIso, deadlineLabel: v.deadlineLabel,
       subject: `JHO ${v.concertMd} Concert Cycle Interest Form (please sign up by ${dow(v.deadlineIso).slice(0, 3)} ${md(v.deadlineIso)})`,
       rosterEta: v.rosterEta, firstRehearsal: v.firstRehMd, dressRehearsal: v.dressMd, intro: v.intro,
@@ -635,20 +708,47 @@ export async function main(argv, {
       venueText: v.venueText, saveTheDates: v.saveTheDates.map((s) => s.replace(/^-/, '')),
       note: 'Link the response sheet by hand: form > Responses > Link to Sheets. This file is for jho-email-drafts; it sends nothing.',
     };
-    await safeWrite(path.join(outDir, 'interest-form-announcement-values.json'), `${JSON.stringify(announce, null, 2)}\n`);
+    await safeWrite(valuesFile, `${JSON.stringify(announce, null, 2)}\n`);
+    steps.push('values');
+    await writeState('complete', formId, sheet.id);
 
-    out(`\nCREATED: ${copy.name}`);
-    out(`  edit URL      : ${editUrl}`);
-    out(`  responder URL : ${publicUrl ?? '(not returned: open the form > Send)'}`);
-    out(`  published     : ${done.publishSettings?.publishState?.isPublished === true ? 'yes' : 'NO: check'}, accepting responses: ${done.publishSettings?.publishState?.isAcceptingResponses === true ? 'yes' : 'NO: check'}`);
-    out(`  verification  : ${mismatches.length ? `MISMATCH in ${mismatches.join(', ')}: open the form and check` : 'title, description, email setting and rehearsal options match the plan'}`);
-    out('\nMANUAL STEP: open the form > Responses > Link to Sheets');
-    out('  (the Forms API cannot create the linked response sheet; also check the confirmation message in Settings, it is inherited from the base)');
-    out(`values for the email-drafts skill: ${path.join(outDir, 'interest-form-announcement-values.json')}`);
-    return mismatches.length ? 1 : 0;
+    out(`\nCREATED: ${plan.title}`);
+    out(`  form          : ${plan.driveName} (id ${formId}) in "${folderName}"`);
+    out(`  edit URL      : ${editUrl(formId)}`);
+    out(`  responder URL : ${publicUrl}`);
+    out(`  response sheet: "${plain(sheet.name, 200)}" (id ${sheet.id}) in "${folderName}"`);
+    out(`  sheet URL     : ${announce.responseSheetUrl}`);
+    out(`  published     : yes, accepting responses: yes${publishCalled ? ' (set by forms.setPublishSettings)' : ''}`);
+    out('  verification  : title, document name, description, email setting and every question and option match the plan');
+    out('\nMANUAL STEP (the Forms API cannot link a response destination):');
+    out(`  open the form > Responses > Link to Sheets > Select existing spreadsheet > "${plain(sheet.name, 200)}"`);
+    out("  Also check Settings: the API cannot set the confirmation message, the one-response limit or edit-after-submit, so the new form has Google's defaults for them.");
+    out(`values for the email-drafts skill: ${valuesFile}`);
+    return 0;
   } catch (e) {
-    err(`error: ${plain(e.message, 600)}`);
-    return 1;
+    err(`\nERROR at step "${step}": ${plain(e.message, 300)}`);
+    if (step === 'state') {
+      err('  Nothing was created: the state file could not be written before the first write.');
+      return 1;
+    }
+    const at = `${formId ? `form id ${formId} (${editUrl(formId)})` : 'the form'}`;
+    if (!formId) {
+      err(`  A write may have happened. The request was not retried. Check the concert folder and My Drive for "${plan.driveName}" before anything else.`);
+    } else if (step === 'move') {
+      err(`  The move got no usable answer: ${at} may still be in My Drive, not in "${folderName}". Check both places for "${plan.driveName}".`);
+    } else if (step === 'moved-parents') {
+      err(`  ${at} was moved, but it is not only in "${folderName}". Fix its parents by hand (keep only the concert folder).`);
+    } else if (step === 'batchUpdate' || step === 'verify') {
+      err(`  ${at} is in "${folderName}" with its content missing, partial or wrong. Fix or delete it by hand. No response sheet was created by this run.`);
+    } else if (step === 'publish') {
+      err(`  ${at} is in "${folderName}" and its content verified, but it is not published and accepting responses. Publish it by hand (Send) before any use. No response sheet was created by this run.`);
+    } else if (step === 'sheet') {
+      err(`  ${at} is complete, published and in "${folderName}". The response sheet step failed: the sheet may exist, so check the folder first for "${plan.sheetName}" (a spreadsheet) before creating one by hand.`);
+    } else if (step === 'values') {
+      err(`  ${at}${sheet ? ` and sheet id ${sheet.id} exist in "${folderName}"` : ' exist in the concert folder'}. The announcement values file was not written: record these ids by hand.`);
+    }
+    err(`  The state file in ${path.relative(REPO, outDir)} records what this run did. It blocks a new --create until you remove it, after checking Drive.`);
+    return 3;
   }
 }
 

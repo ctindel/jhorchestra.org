@@ -57,8 +57,8 @@ cycle.json  ->  propose-calendar  ->  user corrections  ->  plan.mjs  ->  user r
    the md: calendar, owner defaults, unassigned list, poster chain, OVERDUE list, annual items, tasks by group.
 4. Optional, each only when asked (all take `cycle.json`):
    - `jho-email-drafts`: `node .claude/skills/jho-email-drafts/make-drafts.mjs --data <cycle.json> [--upload]`. Drafts only; never sends.
-   - `jho-interest-form`: `node .claude/skills/jho-interest-form/make-form.mjs --data <cycle.json>` (dry run; `--create` clones the form).
-     Say that the response sheet must be linked by hand in the Forms UI (Responses > Link to Sheets).
+   - `jho-interest-form`: `node .claude/skills/jho-interest-form/make-form.mjs --data <cycle.json>` (dry run; `--create` builds a new form from the skill's spec and creates its own empty response sheet, both in the concert folder; nothing is copied).
+     Say that the response sheet must be linked by hand in the Forms UI (Responses > Link to Sheets), and that the form's confirmation message and response limits must be checked in Settings.
    - `jho-concert-poster`, `jho-instagram`, `jho-social-posts`, `jho-program-notes`, `jho-squarespace-concert`
      (website upload and the program archive). These need the poster blockers in section 6 satisfied first.
 5. The user approves the exact plan, then `plan.mjs --data <cycle.json> --confirm` records it (needs an existing
