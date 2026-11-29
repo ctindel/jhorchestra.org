@@ -144,6 +144,7 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | T086 | Notify Omar (TRCS) about releasing {D} dress & {T} concert dates | COORD | T-21 | Dec T-26; Mar T-19; May T-21 |
 | T087 | cond (outdoor): Tour backup indoor space; weather call with JHBG/Javier | COORD/LC/JHBG | T-10 / T-1 | Jul25 Mazda dealership tour, "Check w/JHBG & Javier if JHO moves indoors" |
 | T088 | GAP: Day-of venue logistics (stands/chairs, ushers, load-in/out, stage layout) | CT/LC | T-3 | not in history |
+| T089 | Confirm with the venue whether we can leave equipment in place overnight and all day between the dress rehearsal and the performance (storage, security/access, any fee) | CT (venue role) | D-21 (dress only) | GAP: proposed addition. Dress-only: summer pops has no dress, so skipped there (no load-in variant). Feeds the run-of-show draft T068 |
 
 ### 2.5 Program Book (owner WL in all 3; none in July)
 | ID | Title | Owner | Due | Notes |
@@ -211,6 +212,8 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | A006 | Plan season repertoire (anchor pieces, Dec program by end of May); LC sign-off | AD/WL/LC | Apr-May | May project; "2026-2027 Programming" project |
 | A007 | Fundraising (Samuels Foundation; Fundraiser at the Q) | CT | n/a | General |
 | A008 | Venue search (Louis Armstrong MS, Renaissance Charter) | | n/a | General |
+| A010 | Get the replacement debit card (card on file has expired) and update the Squarespace billing details | CT (website role) | now, one-time (first year) | Proposed addition (user request). One-time: no one-time flag in annual.json, so noted in notes. Must precede A011 |
+| A011 | Pay the annual Squarespace bill | CT (website role) | annual; renewal date TBD from the renewal notice | Proposed addition (user request). Blocked by A010 |
 
 ### 2.10 Typos / stale text found (normalize in template)
 - Dec "Final promotions on socials about 7/6 concert" -> {T}. Dec Promo also copies "7/6".
@@ -232,8 +235,8 @@ Format: task blocked-by predecessor(s). [k] families: T065[k] blocked-by T066[k-
 Cycle/timeline: T002<-T001
 Repertoire: T011<-T010,T082 | T012<-T011 | T013<-T012 | T014<-T012,T013(cond) | T016<-T014 | T017<-T016 | T018<-T017 | T019<-T018 | T020<-T018 | T021<-T020 | T022<-T021 | T023<-T018 | T024<-T023
 Personnel: T030<-T014 | T031<-T030 | T032<-T030 | T033<-T032 | T034<-T033 | T035<-T014,T034 | T036<-T034 | T037<-T035 | T038<-T036 | T039<-T037,T038 | T040<-T039 | T041<-T039(cond) | T042<-T039(cond) | T043<-T039 | T044<-T039 | T045<-T043,T044 | T046<-T045 | T047<-T046 | T048<-T047,T022,T019,T085 | T049<-T045 | T050<-T045
-Rehearsal orders: T060<-T001 | T061<-T060,T086? (no: T061<-T060) | T062<-T061 | T063<-T060 | T064<-T063 | T065[1]<-T060,T048 | T065[k]<-T066[k-1] | T066[k]<-T065[k] | T066[1]<-T064 | T067<-T060 | T068<-T083,T060 | T069<-T068,T085 | T070<-T087(cond) | T071<-T069
-Venue: T081<-T080 | T082<-T080 | T083<-T082,T081(cond) | T084<-T083 | T085<-T083 | T086<-T083 | T087<-T083(cond) | T088<-T083
+Rehearsal orders: T060<-T001 | T061<-T060,T086? (no: T061<-T060) | T062<-T061 | T063<-T060 | T064<-T063 | T065[1]<-T060,T048 | T065[k]<-T066[k-1] | T066[k]<-T065[k] | T066[1]<-T064 | T067<-T060 | T068<-T083,T060,T089(dress) | T069<-T068,T085 | T070<-T087(cond) | T071<-T069
+Venue: T081<-T080 | T082<-T080 | T083<-T082,T081(cond) | T084<-T083 | T085<-T083 | T086<-T083 | T087<-T083(cond) | T088<-T083 | T089<-T083 (dress only)
 Program book: T100<-T014 | T101<-T100 | T102<-T100 | T103<-T014 | T104<-T103 | T105<-T104 | T106<-T105 | T107<-T014 | T108<-T102 | T109<-T102,T106,T107,T108 | T110<-T109 | T111<-T109 | T112<-T110,T111 | T113<-T112 | T114<-T113 | T115<-T114 | T116<-T115 | T117<-T112
 Promo: T120<-T014 | T121<-T120,T083,T085 | T122<-T121 | T123<-T121 | T124<-T121 | T126<-T121,T120 | T127<-T126 | T128<-T121,T085 | T129<-T126 | T130<-T129 | T131<-T130 | T132<-T131 | T133<-T132 | T134<-T131,T127
 Fundraising: T140<-T121,T088

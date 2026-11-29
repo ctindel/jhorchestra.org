@@ -57,6 +57,21 @@
    "when": "about 9 days after a concert; or twice a year (open question)"
   },
   {
+   "id": "A010",
+   "title": "Get the replacement debit card (the card on file has expired) and update the Squarespace billing details",
+   "role": "website",
+   "when": "now (one-time)",
+   "notes": "One-time, first year only. The annual schema has no one-time flag, so it is recorded here. Must be done before A011 (the annual Squarespace bill)."
+  },
+  {
+   "id": "A011",
+   "title": "Pay the annual Squarespace bill",
+   "role": "website",
+   "when": "annual; renewal date TBD (set from the Squarespace renewal notice)",
+   "notes": "The Squarespace bill is annual. Set the due date from the renewal notice when it arrives. Blocked by A010 (updated billing details).",
+   "blockedBy": ["A010"]
+  },
+  {
    "id": "N001",
    "title": "Create the NEXT cycle's Asana project (run jho-concert-cycle for the next concert date)",
    "role": "coordinator",

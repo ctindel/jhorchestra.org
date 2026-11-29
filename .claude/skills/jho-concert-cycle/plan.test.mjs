@@ -177,7 +177,7 @@ test('Wenqi July pops: Wenqi conducts and sends; no dress, sectionals or program
   assert.equal(get(july, 'T034').owner.name, 'Wenqi Li');
   assert.equal(get(july, 'T071').owner.name, 'Wenqi Li');
   assert.equal(get(july, 'T016').owner.name, 'Alice Petre', 'summer librarian default');
-  for (const n of ['T061', 'T062', 'T067', 'T086', 'T100', 'T109', 'T114', 'T116', 'T117']) assert.ok(!ids(july).has(n), n);
+  for (const n of ['T061', 'T062', 'T067', 'T086', 'T089', 'T100', 'T109', 'T114', 'T116', 'T117']) assert.ok(!ids(july).has(n), n);
   for (const n of ['T070', 'T087']) assert.ok(ids(july).has(n), n);
   assert.equal(july.tasks.filter((t) => t.id === 'T066').length, 2);
   assert.doesNotMatch(get(july, 'T068').title, /dress/);
@@ -211,6 +211,58 @@ test('annual and next-cycle items are listed, not created as tasks', () => {
   assert.ok(dec.annual.some((a) => /YTD/.test(a.title)));
   assert.ok(!dec.tasks.some((t) => /ASCAP|YTD|AD contract|Artistic Director contract|TRCS permits/.test(t.title)));
   assert.match(renderMarkdown(dec), /belongs in 2026-2027 Programming/);
+});
+
+test('equipment-overnight task: venue-owned, due 3 weeks before dress, waits for the contract, dress-only', () => {
+  const t = get(dec, 'T089');
+  assert.ok(t, 'present for a concert with a dress rehearsal');
+  assert.match(t.title, /leave equipment in place overnight and all day between the dress rehearsal and the performance/);
+  assert.equal(t.owner.name, 'Chad Tindel', 'venue role');
+  assert.equal(t.due, addDays(dec.anchors.D, -21), 'default 21 days before dress');
+  assert.ok(t.due < dec.anchors.D, 'answer is due before the dress rehearsal');
+  assert.ok(t.blockedBy.includes('T083'), 'waits for the venue contract');
+  assert.ok(get(noSolo, 'T089'), 'standard Wednesday concert without soloists keeps it');
+  assert.ok(!ids(july).has('T089'), 'summer pops has no dress rehearsal, so the task is skipped');
+});
+
+test('run-of-show draft (T068) waits for the equipment answer in standard variant only', () => {
+  assert.ok(get(dec, 'T068').blockedBy.includes('T089'));
+  assert.ok(!get(july, 'T068').blockedBy.includes('T089'));
+});
+
+test('Squarespace annual items: card update (one-time) precedes the annual bill; both owned by website; not in the concert project', () => {
+  const a = (id) => dec.annual.find((x) => x.id === id);
+  assert.equal(a('A010').owner, 'Chad Tindel');
+  assert.equal(a('A011').owner, 'Chad Tindel');
+  assert.deepEqual(a('A011').blockedBy, ['A010']);
+  assert.match(a('A010').notes, /one-time/i, 'one-time recorded in notes: the schema has no flag');
+  assert.match(a('A011').when, /annual/i);
+  assert.match(a('A011').when, /TBD/, 'renewal date left to the config until known');
+  assert.match(renderMarkdown(dec), /A011 .* after A010/);
+  assert.ok(!dec.tasks.some((t) => /Squarespace bill|replacement debit card/.test(t.title)));
+});
+
+test('annual dependencies reference real items and form no cycle', () => {
+  const annualIds = new Set(annual.tasks.map((a) => a.id));
+  const byId = new Map(annual.tasks.map((a) => [a.id, a]));
+  for (const a of annual.tasks) for (const b of a.blockedBy ?? []) assert.ok(annualIds.has(b), `${a.id} -> ${b}`);
+  const state = new Map();
+  const visit = (id) => {
+    if (state.get(id) === 'done') return;
+    assert.notEqual(state.get(id), 'open', `annual dependency cycle at ${id}`);
+    state.set(id, 'open');
+    for (const b of byId.get(id).blockedBy ?? []) visit(b);
+    state.set(id, 'done');
+  };
+  for (const a of annual.tasks) visit(a.id);
+});
+
+test('task and annual counts after adding T089 (dress only) and A010/A011', () => {
+  assert.equal(template.tasks.length, 99);
+  assert.equal(annual.tasks.length, 15);
+  assert.equal(dec.counts.tasks, 108);
+  assert.equal(noSolo.counts.tasks, 104);
+  assert.equal(july.counts.tasks, 73);
 });
 
 test('skeleton infers Wenqi for July and Alex otherwise, and marks them unconfirmed', () => {

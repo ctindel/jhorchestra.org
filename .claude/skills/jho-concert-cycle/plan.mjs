@@ -259,7 +259,7 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
     counts: { tasks: tasks.length, overdue: tasks.filter((t) => t.overdue).length, violations: violations.length, unassigned: unassigned.length, edges: tasks.reduce((n, t) => n + t.blockedBy.length, 0) },
     unassigned, ownersNeedingEmail: needConfirm, unknown, inferred, warnings, defaultsInUse,
     owners: Object.fromEntries(Object.entries(ownerMap).map(([r, o]) => [r, { name: o.name, email: o.email, asana: o.asana, default: o.default, pendingGroupDecision: o.pendingGroupDecision, source: o.source }])),
-    annual: (annual?.tasks ?? []).map((a) => ({ id: a.id, title: render(a.title, baseVars, a.id), role: a.role, owner: ownerMap[a.role]?.name ?? null, when: a.when, belongsIn: `${baseVars.season} Programming` })),
+    annual: (annual?.tasks ?? []).map((a) => ({ id: a.id, title: render(a.title, baseVars, a.id), role: a.role, owner: ownerMap[a.role]?.name ?? null, when: a.when, notes: a.notes ?? '', blockedBy: a.blockedBy ?? [], belongsIn: `${baseVars.season} Programming` })),
   };
 }
 
@@ -310,7 +310,7 @@ export function renderMarkdown(plan) {
   L.push(`${od.length} tasks are due before ${plan.today}. They are flagged below as **OVERDUE**; decide per task whether to do it late, compress, or drop.`, '');
   L.push(...(plan.violations.length ? plan.violations.map((v) => `- ${v.task} (due ${v.taskDue}) is blocked by ${v.blocker} due ${v.blockerDue}: blocker is later than the task. Adjust a date or the edge.`) : ['- no dependency-order violations']), '');
   L.push('## Annual and next-cycle items (NOT created in this project)', '');
-  for (const a of plan.annual) L.push(`- ${a.id} ${a.title} [${a.owner ?? a.role}] (${a.when}): belongs in ${a.belongsIn}`);
+  for (const a of plan.annual) L.push(`- ${a.id} ${a.title} [${a.owner ?? a.role}] (${a.when}): belongs in ${a.belongsIn}${a.blockedBy.length ? `; after ${a.blockedBy.join(', ')}` : ''}${a.notes ? `. ${a.notes}` : ''}`);
   L.push('');
   L.push('## Tasks by group', '');
   for (const g of plan.groups) {

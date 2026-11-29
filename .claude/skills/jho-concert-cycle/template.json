@@ -604,10 +604,11 @@
    "offset": -14,
    "blockedBy": [
     "T083",
-    "T060"
+    "T060",
+    "T089"
    ],
    "when": [],
-   "notes": "",
+   "notes": "Include the overnight/equipment answer (T089) in the run-of-show when it is known. T089 is dress-only, so the edge drops for summer.",
    "skill": "jho-email-drafts"
   },
   {
@@ -777,6 +778,21 @@
    ],
    "when": [],
    "notes": "Proposed addition."
+  },
+  {
+   "id": "T089",
+   "group": "Venue",
+   "title": "Confirm with the venue whether we can leave equipment in place overnight and all day between the dress rehearsal and the performance (storage, security/access, any fee)",
+   "role": "venue",
+   "anchor": "D",
+   "offset": -21,
+   "blockedBy": [
+    "T083"
+   ],
+   "when": [
+    "dress"
+   ],
+   "notes": "Dress-rehearsal variant only: summer pops has no dress, so the task is skipped there. Due about 3 weeks before the dress rehearsal (editable). The answer feeds the dress-rehearsal and run-of-show emails (T068)."
   },
   {
    "id": "T100",

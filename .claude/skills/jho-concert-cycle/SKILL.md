@@ -118,6 +118,9 @@ compress, or drop. Edit `template.json` offsets or the plan before `--confirm`.
   amplify email), QNS calendar, and the first MailChimp send.
 - MailChimp: three checkable to-dos, templates already exist, NO drafting task: original (blocked by the poster),
   1 week before the concert (blocked by the original), the morning of the concert (blocked by the week-before one).
+- Equipment overnight (T089, venue role): asks the venue whether equipment can stay between dress and performance. Due 21
+  days before the dress rehearsal, waits for the venue contract, and the run-of-show draft (T068) waits for it. Dress-only:
+  skipped for the summer variant.
 - Insurance certificate: default blocks signing the venue contract. Some venues only need it before the concert: ask,
   then edit the due date and remove the edge (those tasks are flagged venue-dependent).
 - Program archive: after the final program PDFs exist, add the program to the event page using the WEB PDF
@@ -130,7 +133,9 @@ compress, or drop. Edit `template.json` offsets or the plan before `--confirm`.
 ## 7. Annual tasks live elsewhere
 
 ASCAP, Artistic Director contract, TRCS permits for the season, summer permits, YTD expenses, season repertoire, and
-next-cycle project/repertoire/interest-form/timeline tasks are in `annual.json`. The plan lists them as "belongs in
+next-cycle project/repertoire/interest-form/timeline tasks are in `annual.json`. Squarespace billing: A010 (replacement
+card, one-time) precedes A011 (annual bill). `annual.json` entries may carry optional `notes` and `blockedBy` (annual ids);
+the plan shows them but does not schedule them. The plan lists them as "belongs in
 `<season>` Programming". Do not create them in the concert project.
 
 ## 8. Asana creation details
