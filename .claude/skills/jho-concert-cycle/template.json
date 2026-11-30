@@ -818,7 +818,7 @@
     "T085"
    ],
    "when": [],
-   "notes": "Nov 29 2026 minutes: no owner named yet. Due about 2 weeks before the concert; blocks T088 day-of logistics."
+   "notes": "Nov 29 2026 minutes: no owner named; Wenqi Li by default (leadership decision 2026-11-29). Due about 2 weeks before the concert; blocks T088 day-of logistics."
   },
   {
    "id": "T088c",
@@ -831,7 +831,7 @@
     "T085"
    ],
    "when": [],
-   "notes": "Nov 29 2026 minutes: no owner named yet. Same timing as T088v. Covers the dress rehearsal too when there is one."
+   "notes": "Nov 29 2026 minutes: no owner named; Wenqi Li by default (leadership decision 2026-11-29). Same timing as T088v. Covers the dress rehearsal too when there is one."
   },
   {
    "id": "T089",
@@ -1397,7 +1397,7 @@
    "offset": -7,
    "blockedBy": [],
    "when": [],
-   "notes": "Extends T140 (the printouts). Nov 29 2026 minutes: no owner named yet."
+   "notes": "Extends T140 (the printouts). Nov 29 2026 minutes: no owner named; Wenqi Li by default (leadership decision 2026-11-29)."
   },
   {
    "id": "T150",

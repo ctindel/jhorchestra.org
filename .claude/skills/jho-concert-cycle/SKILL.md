@@ -106,9 +106,9 @@ Source: the Nov 29 2026 leadership minutes ('Leadership Moving Forward'). Summar
 |---|---|---|
 | conductor, sender | Alex Wen (Wenqi Li for July pops) | unchanged |
 | assistantConductor, coordinator | Wenqi Li | unchanged |
-| musicLibrarian | Wenqi Li (Alice Petre in summer) | was Alex Wen with Alice |
+| musicLibrarian | Libby (every variant, summer pops included) | leadership decision 2026-11-29 overrides the minutes' "Wenqi - Library" |
 | programBook | Libby (`alsoAssists` Vivi) | one Asana assignee |
-| programNotes | Melissa | creates program notes (T100, T101); T102 is the conductor sending them |
+| programNotes | Libby | leadership decision 2026-11-29 (was Melissa, assumed from the minutes); creates program notes (T100, T101); T102 is the conductor sending them |
 | copyEditor | Vivi | external, unassigned |
 | venue | Wenqi Li (`alsoAssists` Alex Wen) | rehearsal and concert venue |
 | insuranceLiaison | Chad Tindel | certificate of insurance only: T084a, T084, A005 |
@@ -121,17 +121,20 @@ Source: the Nov 29 2026 leadership minutes ('Leadership Moving Forward'). Summar
 | social | Alice Petre | undecided: minutes ask "Social Media David?" |
 | payments, mailchimp, amplify, system | Chad Tindel | unchanged (payments = Treasurer) |
 | jhbgLiaison | Chad Tindel | annual JHBG / representative re-connections |
-| fundraising, grantWriter, donorLiaison, volunteerCoordinator | none yet (`name: null`) | created UNASSIGNED and listed under "Needs an owner" in the plan |
+| fundraising, grantWriter, donorLiaison, volunteerCoordinator | Wenqi Li | leadership decision 2026-11-29: unassigned jobs go to Wenqi; reassign when a fundraising/grant/donor/volunteer lead is named |
 | lc | Leadership Committee | group role, created unassigned |
 | bowings | Susan | external, created unassigned |
 
-Every default is flagged `default` and `pendingGroupDecision`. A role with `name: null` makes its tasks UNASSIGNED
-(create-asana needs `--allow-unassigned N` with N equal to that count).
+Every default is flagged `default` and `pendingGroupDecision`. The only tasks left unassigned are those owned by the
+group and external roles (lc, bowings, copyEditor). A role with `name: null` still works (its tasks are created
+UNASSIGNED and listed under "Needs an owner"; create-asana needs `--allow-unassigned N` with N equal to that count),
+but no role carries a null name today: the reference concert (Dec 9 2026) has 5 unassigned tasks (T014, T108, T112 lc;
+T021 bowings; T111 copyEditor) and none under "Needs an owner".
 
 **Emails and Asana matching.** The plan has no emails. create-asana matches each owner to a workspace user by the email
 in the gitignored `owners.local.json` (`{ "Name": "email" }`) when present, otherwise by exact name. Name-only matches
 are labelled in the dry run and refused by `--create` unless `--allow-name-match`. Names with no workspace match yet
-(as of Nov 29 2026: Libby, Melissa, David de la Nuez and Victoria Yam; their Asana accounts are unverified) show "owner name has no workspace match yet" in the dry run and are created UNASSIGNED. For each of
+(as of Nov 29 2026: Libby, David de la Nuez and Victoria Yam; their Asana accounts are unverified, and Libby now owns all library and program-notes tasks as well as the program book) show "owner name has no workspace match yet" in the dry run and are created UNASSIGNED. For each of
 them, add the Asana email to `owners.local.json`. Do not commit that file, and do not put emails in owners.json or
 cycle.json (cycle.json `ownersOverride` with an email is refused). `system` owns the "Draft doc ready" tasks: the draft
 is produced by the skill, that person triggers it.

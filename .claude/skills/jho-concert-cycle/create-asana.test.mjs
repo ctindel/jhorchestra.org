@@ -55,6 +55,13 @@ function fakeAsana(state = {}) {
 // Tasks with no assignee in the base plan, counted with the same rules run() uses (no local emails: exact-name matching).
 const UNASSIGNED_BASE = base.tasks.filter((t) => !matchUser({ ...t.owner, email: null }, USERS).gid).length;
 const OPTS = { pat: PAT, allowUnassigned: UNASSIGNED_BASE, allowNameMatch: true, localEmails: {}, log: () => {} };
+// Synthetic null-owner plan. Leadership decision 2026-11-29 gave every real role a name, so no task in `base` has a null owner;
+// the null-owner path (created unassigned, NEEDS AN OWNER) is still supported and is exercised through this override.
+const owners = read('./owners.json');
+const nullOwners = { ...owners, roles: { ...owners.roles, volunteerCoordinator: { ...owners.roles.volunteerCoordinator, name: null }, fundraising: { ...owners.roles.fundraising, name: null } } };
+const nullBase = buildPlan(c, { template: read('./template.json'), owners: nullOwners, annual: read('./annual.json'), today: '2026-11-28' });
+const mkNullPlan = () => confirm(structuredClone(nullBase));
+const NULL_UNASSIGNED = nullBase.tasks.filter((t) => !matchUser({ ...t.owner, email: null }, USERS).gid).length;
 const quiet = () => { const lines = []; return { lines, log: (s) => lines.push(String(s)) }; };
 
 test('dry run makes only GET requests with redirect:error, creates nothing, never prints the PAT', async () => {
@@ -303,30 +310,31 @@ test('a null owner (role with no name yet) is valid, unassigned, and never match
   assert.deepEqual(matchUser(nullOwner, USERS), { gid: null, why: 'no owner named yet' });
   assert.doesNotThrow(() => validatePlan(mut((p) => { p.tasks[0].owner = { ...p.tasks[0].owner, name: null }; })));
   assert.throws(() => validatePlan(mut((p) => { delete p.tasks[0].owner.name; })), /missing owner/, 'an absent name is still refused');
-  const nullKeys = base.tasks.filter((t) => t.owner.name === null).map((t) => t.key);
-  assert.deepEqual(nullKeys.sort(), ['T088c', 'T088v', 'T140a']);
+  assert.deepEqual(base.tasks.filter((t) => t.owner.name === null).map((t) => t.key), [], 'no real role is unnamed');
+  const nullKeys = nullBase.tasks.filter((t) => t.owner.name === null).map((t) => t.key);
+  assert.deepEqual(nullKeys.sort(), ['T088c', 'T088v', 'T140a'], 'synthetic override: volunteer and fundraising roles unnamed');
 });
 
-test('null-owner task (T088v): dry run prints NEEDS AN OWNER, never the word null, and only makes GET requests', async () => {
+test('null-owner task (T088v, synthetic override): dry run prints NEEDS AN OWNER, never the word null, and only makes GET requests', async () => {
   const f = fakeAsana(); const q = quiet();
-  await run({ ...OPTS, plan: mkPlan(false), fetchImpl: f.fetchImpl, log: q.log });
+  await run({ ...OPTS, plan: mkNullPlan(false), fetchImpl: f.fetchImpl, log: q.log });
   const out = q.lines.join('\n');
   assert.match(out, /T088v\s+NEEDS AN OWNER \(unassigned\)/);
   assert.doesNotMatch(out, /\bnull\b/);
   assert.ok(f.calls.every((x) => x.method === 'GET'));
 });
 
-test('null-owner task (T088v): --create without --allow-unassigned, or with a wrong count, writes nothing', async () => {
+test('null-owner task (T088v, synthetic override): --create without --allow-unassigned, or with a wrong count, writes nothing', async () => {
   const f = fakeAsana();
-  await assert.rejects(() => run({ ...OPTS, allowUnassigned: null, plan: mkPlan(), create: true, fetchImpl: f.fetchImpl }), /--allow-unassigned \d+/);
-  await assert.rejects(() => run({ ...OPTS, allowUnassigned: UNASSIGNED_BASE + 1, plan: mkPlan(), create: true, fetchImpl: f.fetchImpl }), new RegExp(`pass --allow-unassigned ${UNASSIGNED_BASE} `));
-  await assert.rejects(() => run({ ...OPTS, allowUnassigned: 0, plan: mkPlan(), create: true, fetchImpl: f.fetchImpl }), new RegExp(`pass --allow-unassigned ${UNASSIGNED_BASE} `));
+  await assert.rejects(() => run({ ...OPTS, allowUnassigned: null, plan: mkNullPlan(), create: true, fetchImpl: f.fetchImpl }), /--allow-unassigned \d+/);
+  await assert.rejects(() => run({ ...OPTS, allowUnassigned: NULL_UNASSIGNED + 1, plan: mkNullPlan(), create: true, fetchImpl: f.fetchImpl }), new RegExp(`pass --allow-unassigned ${NULL_UNASSIGNED} `));
+  await assert.rejects(() => run({ ...OPTS, allowUnassigned: 0, plan: mkNullPlan(), create: true, fetchImpl: f.fetchImpl }), new RegExp(`pass --allow-unassigned ${NULL_UNASSIGNED} `));
   assert.ok(f.calls.every((x) => x.method === 'GET'), 'nothing written');
 });
 
-test('null-owner task (T088v): with the exact count, the subtask POST has NO assignee key', async () => {
+test('null-owner task (T088v, synthetic override): with the exact count, the subtask POST has NO assignee key', async () => {
   const f = fakeAsana();
-  await run({ ...OPTS, plan: mkPlan(), create: true, planPath: '/x/cycle-plan.json', fetchImpl: f.fetchImpl, write: () => {} });
+  await run({ ...OPTS, allowUnassigned: NULL_UNASSIGNED, plan: mkNullPlan(), create: true, planPath: '/x/cycle-plan.json', fetchImpl: f.fetchImpl, write: () => {} });
   const t88v = f.calls.find((x) => x.method === 'POST' && x.body?.data?.name?.startsWith('Recruit and confirm door volunteers'));
   assert.ok(t88v, 'T088v was created');
   assert.equal(Object.hasOwn(t88v.body.data, 'assignee'), false, 'no assignee key for an unowned task');

@@ -106,12 +106,11 @@
       "note": "Previously Liz Ionescu. minutes ask: Posters David or Libby?, Social Media David? — undecided"
     },
     "musicLibrarian": {
-      "name": "Wenqi Li",
-      "summerName": "Alice Petre",
+      "name": "Libby",
       "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "Acquire, scan, upload and share music (Nov 29 2026 minutes: Wenqi Li; was Alex Wen with Alice Petre). summerName is unchanged: the minutes do not cover the summer pops."
+      "note": "Acquire, scan, upload and share music, every variant including summer pops. Leadership decision 2026-11-29 overrides the minutes' 'Wenqi - Library' (was Alex Wen with Alice Petre)."
     },
     "programBook": {
       "name": "Libby",
@@ -122,11 +121,11 @@
       "note": "Programs (Nov 29 2026 minutes). One Asana assignee (Libby); Vivi assists as copy editor (copyEditor role)."
     },
     "programNotes": {
-      "name": "Melissa",
+      "name": "Libby",
       "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "Creates the program notes: the T100/T101 reminders to create program notes (Nov 29 2026 minutes). The conductor (T102) sends what Melissa wrote."
+      "note": "Creates the program notes: the T100/T101 reminders to create program notes. Leadership decision 2026-11-29: all program-notes work goes to Libby (was Melissa, assumed from the minutes). The conductor (T102) sends what Libby wrote."
     },
     "stringsPersonnel": {
       "name": "Victoria Yam",
@@ -157,28 +156,32 @@
       "note": "Wenqi will print the posters (Nov 29 2026 minutes). Task T121pr."
     },
     "fundraising": {
-      "name": null,
+      "name": "Wenqi Li",
+      "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "No owner named in the minutes. Giving Tuesday campaign (A012), door donation planning (T140a)."
+      "note": "Wenqi Li by default (leadership decision 2026-11-29: unassigned jobs go to Wenqi); reassign when a fundraising/grant/donor/volunteer lead is named. Giving Tuesday campaign (A012), door donation planning (T140a), GoFundMe set-up and reporting (A020, A025, A030, A031)."
     },
     "grantWriter": {
-      "name": null,
+      "name": "Wenqi Li",
+      "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "No owner named in the minutes. Grant writing (A013)."
+      "note": "Wenqi Li by default (leadership decision 2026-11-29: unassigned jobs go to Wenqi); reassign when a fundraising/grant/donor/volunteer lead is named. Grant writing (A013)."
     },
     "donorLiaison": {
-      "name": null,
+      "name": "Wenqi Li",
+      "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "No owner named in the minutes. Donor list and thank-yous (A014)."
+      "note": "Wenqi Li by default (leadership decision 2026-11-29: unassigned jobs go to Wenqi); reassign when a fundraising/grant/donor/volunteer lead is named. Donor list and thank-yous (A014)."
     },
     "volunteerCoordinator": {
-      "name": null,
+      "name": "Wenqi Li",
+      "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "No owner named in the minutes. Door volunteers (T088v) and set-up and tear-down crew (T088c)."
+      "note": "Wenqi Li by default (leadership decision 2026-11-29: unassigned jobs go to Wenqi); reassign when a fundraising/grant/donor/volunteer lead is named. Door volunteers (T088v) and set-up and tear-down crew (T088c)."
     },
     "lc": {
       "name": "Leadership Committee",

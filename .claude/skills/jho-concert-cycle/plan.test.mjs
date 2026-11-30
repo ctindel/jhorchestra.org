@@ -158,7 +158,8 @@ test('Victoria Yam is the strings coordinator only: she owns strings-personnel t
 
 test('Nov 29 2026 owner map: music, website, program book, venue, insurance and the personnel split', () => {
   const o = (id) => get(dec, id).owner.name;
-  for (const id of ['T016', 'T017', 'T018', 'T019', 'T022']) assert.equal(o(id), 'Wenqi Li', `musicLibrarian ${id}`);
+  // Leadership decision 2026-11-29 overrides the minutes: all library work goes to Libby.
+  for (const id of ['T016', 'T017', 'T018', 'T019', 'T022']) assert.equal(o(id), 'Libby', `musicLibrarian ${id}`);
   for (const id of ['T122', 'T117']) assert.equal(o(id), 'David de la Nuez', `website ${id}`);
   const ann = (id) => dec.annual.find((x) => x.id === id);
   assert.equal(ann('A010').owner, 'David de la Nuez');
@@ -237,7 +238,7 @@ test('Wenqi July pops: Wenqi conducts and sends; no dress, sectionals or program
   assert.equal(july.variant, 'summer');
   assert.equal(get(july, 'T034').owner.name, 'Wenqi Li');
   assert.equal(get(july, 'T071').owner.name, 'Wenqi Li');
-  assert.equal(get(july, 'T016').owner.name, 'Alice Petre', 'summer librarian default');
+  assert.equal(get(july, 'T016').owner.name, 'Libby', 'library is Libby for every variant, summer pops included');
   for (const n of ['T061', 'T062', 'T067', 'T086', 'T089', 'T100', 'T109', 'T114', 'T116', 'T117']) assert.ok(!ids(july).has(n), n);
   for (const n of ['T070', 'T087']) assert.ok(ids(july).has(n), n);
   assert.equal(july.tasks.filter((t) => t.id === 'T066').length, 2);
@@ -446,9 +447,9 @@ test('GoFundMe annual items: due dates follow the launch (Jul 1), season start a
   assert.equal(plan(cycle('2026-12-09'), { annual: moved }).annual.find((x) => x.id === 'A021').due, '2026-06-11');
 });
 
-test('GoFundMe annual items: owners follow the roles (fundraising unassigned; JHBG liaison, design, website, social, mailchimp, amplify named)', () => {
+test('GoFundMe annual items: owners follow the roles (fundraising defaults to Wenqi Li; JHBG liaison, design, website, social, mailchimp, amplify named)', () => {
   const a = (id) => dec.annual.find((x) => x.id === id);
-  assert.equal(a('A020').owner, null, 'fundraising has no owner yet');
+  assert.equal(a('A020').owner, 'Wenqi Li', 'fundraising defaults to Wenqi (leadership decision 2026-11-29)');
   assert.equal(a('A021').owner, 'Chad Tindel', 'jhbgLiaison creates the campaign by hand');
   assert.equal(a('A022').owner, 'Chad Tindel', 'design');
   assert.equal(a('A026').owner, 'David de la Nuez', 'website: donate page');
@@ -489,17 +490,17 @@ test('annual anchors: an item with an unknown anchor fails loudly, naming the it
   assert.throws(() => plan(cycle('2026-12-09'), { annual: frac }), /offset must be a whole number of days/);
 });
 
-test('Nov 29 2026 annual items: Giving Tuesday, grants, donor liaison (unassigned), JHBG re-connections (Chad); not created as tasks', () => {
+test('Nov 29 2026 annual items: Giving Tuesday, grants, donor liaison (Wenqi by default), JHBG re-connections (Chad); not created as tasks', () => {
   const a = (id) => dec.annual.find((x) => x.id === id);
   assert.match(a('A012').title, /^Giving Tuesday campaign \(graphics via jho-instagram make-giving, GoFundMe post, social posts, email\)$/);
   assert.match(a('A012').when, /Dec 1/);
-  assert.equal(a('A012').owner, null, 'fundraising is unassigned');
-  assert.equal(a('A013').owner, null, 'grantWriter is unassigned');
-  assert.equal(a('A014').owner, null, 'donorLiaison is unassigned');
+  assert.equal(a('A012').owner, 'Wenqi Li', 'fundraising defaults to Wenqi');
+  assert.equal(a('A013').owner, 'Wenqi Li', 'grantWriter defaults to Wenqi');
+  assert.equal(a('A014').owner, 'Wenqi Li', 'donorLiaison defaults to Wenqi');
   assert.equal(a('A015').owner, 'Chad Tindel', 'JHBG liaison');
   assert.doesNotMatch(readFileSync(new URL('./annual.json', import.meta.url), 'utf8'), /\bVY\b|Victoria/i);
   assert.ok(!dec.tasks.some((t) => /Giving Tuesday|Grant writing|Donor list|JHBG \/ representative/.test(t.title)));
-  assert.match(renderMarkdown(dec), /A012 .* \[fundraising\]/, 'annual unassigned items show their role');
+  assert.match(renderMarkdown(dec), /A012 .* \[Wenqi Li\]/, 'annual items show their owner');
 });
 
 test('per-concert additions: volunteers and crew block door logistics, door donations extend T140, reception follows first venue contact, posters printed 3 weeks out', () => {
@@ -518,14 +519,31 @@ test('per-concert additions: volunteers and crew block door logistics, door dona
   assert.equal(get(dec, 'T121pr').skill, 'jho-concert-poster');
 });
 
-test('a null owner is unassigned, listed under Needs an owner, and never printed as the word null', () => {
-  assert.deepEqual(dec.needsOwner.map((t) => t.key).sort(), ['T088c', 'T088v', 'T140a']);
-  for (const k of ['T088c', 'T088v', 'T140a']) assert.ok(dec.unassigned.some((u) => u.key === k && u.reason === 'no owner named yet'), k);
-  assert.equal(dec.counts.needsOwner, 3);
-  assert.equal(dec.unassigned.filter((u) => u.owner).some((u) => u.key === 'T088v'), false, 'needs-owner items are not listed as external');
-  const md = renderMarkdown(dec);
+test('leadership decision 2026-11-29: no real role is unnamed, so the only unassigned tasks are lc, bowings and copyEditor (intent: group and external roles are not Asana assignees)', () => {
+  assert.equal(dec.counts.needsOwner, 0);
+  assert.deepEqual(dec.needsOwner, []);
+  for (const [role, cfg] of Object.entries(owners.roles)) if (!cfg.followsRole) assert.ok(cfg.name, `${role} has a name`);
+  const unassignedRoles = [...new Set(dec.tasks.filter((t) => dec.unassigned.some((u) => u.key === t.key)).map((t) => t.role))].sort();
+  assert.deepEqual(unassignedRoles, ['bowings', 'copyEditor', 'lc']);
+  assert.deepEqual(dec.unassigned.map((u) => u.key).sort(), ['T014', 'T021', 'T108', 'T111', 'T112']);
+  assert.equal(dec.counts.unassigned, 5);
+  assert.equal(dec.counts.unassigned, dec.unassigned.length);
+  for (const k of ['T088c', 'T088v', 'T140a']) assert.equal(get(dec, k).owner.name, 'Wenqi Li', `${k} defaults to Wenqi`);
+  for (const k of ['T100', 'T101']) assert.equal(get(dec, k).owner.name, 'Libby', `${k} program notes`);
+});
+
+test('a null owner (synthetic: a role with no name yet) is unassigned, listed under Needs an owner, and never printed as the word null', () => {
+  // No real role is unnamed any more, so the null-owner path is exercised with a synthetic owners.json override.
+  const synth = { ...owners, roles: { ...owners.roles, volunteerCoordinator: { ...owners.roles.volunteerCoordinator, name: null }, fundraising: { ...owners.roles.fundraising, name: null } } };
+  const p = plan(cycle('2026-12-09', { soloists: SOLO }), { owners: synth });
+  assert.deepEqual(p.needsOwner.map((t) => t.key).sort(), ['T088c', 'T088v', 'T140a']);
+  for (const k of ['T088c', 'T088v', 'T140a']) assert.ok(p.unassigned.some((u) => u.key === k && u.reason === 'no owner named yet'), k);
+  assert.equal(p.counts.needsOwner, 3);
+  assert.equal(p.unassigned.filter((u) => u.owner).some((u) => u.key === 'T088v'), false, 'needs-owner items are not listed as external');
+  const md = renderMarkdown(p);
   assert.match(md, /## Needs an owner[\s\S]*T088v[\s\S]*## Unassigned \/ unknown owners/);
   assert.match(md, /NEEDS AN OWNER \(role volunteerCoordinator\)/);
+  assert.match(md, /A012 .* \[fundraising\]/, 'annual items with no owner show their role');
   assert.doesNotMatch(md, /\bnull\b/);
 });
 
@@ -535,13 +553,13 @@ test('personnel gap fills: T045 check-in waits for strings, winds and percussion
   assert.deepEqual(get(dec, 'T044b').blockedBy, get(dec, 'T044').blockedBy);
 });
 
-test('program notes: the notes writer (Melissa) gates the conductor send: the send waits for the written-notes check, and the program-book owner is Libby with Vivi copy-editing', () => {
+test('program notes: the notes writer (Libby, leadership decision 2026-11-29) gates the conductor send: the send waits for the written-notes check, and the program-book owner is Libby with Vivi copy-editing', () => {
   // Intent: the conductor cannot send notes that the programNotes writer has not finished. T101 is the completion check.
   const writer = get(dec, 'T100');
   const check = get(dec, 'T101');
   const send = get(dec, 'T102');
-  assert.equal(writer.owner.name, 'Melissa');
-  assert.equal(check.owner.name, 'Melissa');
+  assert.equal(writer.owner.name, 'Libby');
+  assert.equal(check.owner.name, 'Libby');
   assert.match(writer.title, /^Write the .* program notes/, 'the writer writes the notes');
   assert.match(check.title, /written/, 'the completion check is about the notes being written');
   assert.equal(send.owner.name, 'Alex Wen', 'the conductor sends');

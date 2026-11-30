@@ -81,9 +81,9 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | T012 | LC/Exec call: discuss and finalize {cycle} repertoire | AD + LC | T-126 (Wed) | Dec 8/5 LC call; May 1/21 Exec call |
 | T013 | cond: {conductor} sends final revised repertoire to LC | AD | T-120 | Dec 8/12 only |
 | T014 | LC reviews/signs off {cycle} repertoire (announce in interest form) | COORD / LC | T-119 | Dec 8/13; Mar 11/5; May "before form goes out" |
-| T016 | Start to acquire {cycle} sheet music (imslp/purchase/rental; flag costs) | librarian (WL Dec; AD+AP Mar/May; AP summer) | R1-55 | Dec 8/17; May 1/30 |
-| T017 | GAP: Scan sheet music that exists only in paper / clean-up scans | librarian | R1-45 | not in history; proposed addition |
-| T018 | Upload raw {cycle} parts to Google Drive "Music Library" folder; notify {coordinator} | librarian + AD | R1-35 | Dec 8/31; Mar 12/15; May 2/27 |
+| T016 | Start to acquire {cycle} sheet music (imslp/purchase/rental; flag costs) | musicLibrarian (Libby, every variant; leadership decision 2026-11-29; was WL Dec, AD+AP Mar/May, AP summer) | R1-55 | Dec 8/17; May 1/30 |
+| T017 | GAP: Scan sheet music that exists only in paper / clean-up scans | musicLibrarian (Libby) | R1-45 | not in history; proposed addition |
+| T018 | Upload raw {cycle} parts to Google Drive "Music Library" folder; notify {coordinator} | musicLibrarian (Libby) + AD | R1-35 | Dec 8/31; Mar 12/15; May 2/27 |
 | T019 | GAP: Share the Drive folder with all musicians (link access or roster Google Group) and test link | COORD/AD | R1-16 | history only says "link to sheet music" inside email; no sharing task |
 | T020 | {coordinator} sends Susan link to raw string parts for bowings (state deadline) | COORD | R1-34 | Mar 12/16; May 2/27 |
 | T021 | Susan completes string bowings and sends {coordinator} | Susan (tracked by COORD) | R1-16 | Mar 1/14; May 3/15; Dec 10/3 ("bowed" task lagged) |
@@ -146,16 +146,16 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | T086 | Notify Omar (TRCS) about releasing {D} dress & {T} concert dates | COORD | T-21 | Dec T-26; Mar T-19; May T-21 |
 | T087 | cond (outdoor): Tour backup indoor space; weather call with JHBG/Javier | COORD/LC/JHBG | T-10 / T-1 | Jul25 Mazda dealership tour, "Check w/JHBG & Javier if JHO moves indoors" |
 | T088 | GAP: Day-of venue logistics (stands/chairs, ushers, load-in/out, stage layout) | CT/LC | T-3 | not in history. Nov 29 2026: blocked by T088v |
-| T088v | Recruit and confirm door volunteers (ushers/greeters, door donations table) | volunteerCoordinator (no owner yet) | T-14 | new (Nov 29 2026) |
-| T088c | Arrange set-up and tear-down crew for the concert (and dress, when there is one) | volunteerCoordinator (no owner yet) | T-14 | new (Nov 29 2026) |
+| T088v | Recruit and confirm door volunteers (ushers/greeters, door donations table) | volunteerCoordinator (Wenqi Li by default) | T-14 | new (Nov 29 2026) |
+| T088c | Arrange set-up and tear-down crew for the concert (and dress, when there is one) | volunteerCoordinator (Wenqi Li by default) | T-14 | new (Nov 29 2026) |
 | T089 | Confirm with the venue whether we can leave equipment in place overnight and all day between the dress rehearsal and the performance (storage, security/access, any fee) | CT (venue role) | D-21 (dress only) | GAP: proposed addition. Dress-only: summer pops has no dress, so skipped there (no load-in variant). Feeds the run-of-show draft T068 |
 
 ### 2.5 Program Book (owner WL in all 3; none in July)
 | ID | Title | Owner | Due | Notes |
 |---|---|---|---|---|
-| T100 | Write the {cycle} program notes (get input from {conductor}) by Sunday {PN} | Melissa (programNotes, Nov 29 2026) | T-47 | Dec T-54; Mar T-47; May T-45 |
-| T101 | Check the program notes are written; remind {conductor} to send them by Sunday {PN} (completion check; gates T102) | Melissa (programNotes, Nov 29 2026) | T-33 | Dec T-45; Mar T-33; May T-31 |
-| T102 | {conductor} sends the program notes Melissa wrote to the program-book owner (Sun); blocked by T100 and T101 | AD | T-24 | Mar 2/22; May 4/26; Dec name says 11/2 (T-38) but due 11/9 (T-31): mismatch |
+| T100 | Write the {cycle} program notes (get input from {conductor}) by Sunday {PN} | Libby (programNotes, leadership decision 2026-11-29) | T-47 | Dec T-54; Mar T-47; May T-45 |
+| T101 | Check the program notes are written; remind {conductor} to send them by Sunday {PN} (completion check; gates T102) | Libby (programNotes, leadership decision 2026-11-29) | T-33 | Dec T-45; Mar T-33; May T-31 |
+| T102 | {conductor} sends the program notes Libby wrote to the program-book owner (Sun); blocked by T100 and T101 | AD | T-24 | Mar 2/22; May 4/26; Dec name says 11/2 (T-38) but due 11/9 (T-31): mismatch |
 | T103 | Solicit local JH/Queens businesses & JHO musicians for ad sponsorship (ad-sale template in GDrive) | WL | T-42 | Dec T-38; Mar T-40; May T-45 |
 | T104 | Follow up with ad prospects (check payments with CT) | WL | T-28 | -28/-26/-31 |
 | T105 | Final call to ad prospects | WL | T-21 | -21/-19/-24 |
@@ -194,7 +194,7 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 ### 2.7 Fundraising/Donations
 | ID | Title | Owner | Due | Notes |
 |---|---|---|---|---|
-| T140a | Plan door donations: QR printouts and donation signage for the door (extends T140) | fundraising (no owner yet) | T-7 | new (Nov 29 2026) |
+| T140a | Plan door donations: QR printouts and donation signage for the door (extends T140) | fundraising (Wenqi Li by default) | T-7 | new (Nov 29 2026) |
 | T140 | Bring JHO QR-code printouts for door-usher donation check-in (Jul: clip QR on music stands) | CT (WL in Mar) | T+0 | Dec "Donation Codes" group; Mar/May "Fundraising/Donations" |
 
 ### 2.8 Legal, Payments & Reimbursements (Dec has Legal and Payments split; Mar/May merged: use merged)
@@ -221,21 +221,21 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | A010 | Get the replacement debit card (card on file has expired) and update the Squarespace billing details | David de la Nuez (website role, Nov 29 2026) | now, one-time (first year) | Proposed addition (user request). One-time: no one-time flag in annual.json, so noted in notes. Must precede A011 |
 | A011 | Pay the annual Squarespace bill | David de la Nuez (website role, Nov 29 2026) | annual; Sep 11 renewal (`squarespaceRenewal` anchor, offset 0; $348/yr read 2026-11-29) | Proposed addition (user request). Blocked by A010 and A032 |
 | A032 | Squarespace: one month before renewal, confirm the card on file is valid | Chad Tindel (payments role; Asana task held by Chad) | `squarespaceRenewal` -31 (Aug 11) | Proposed addition (Nov 29 2026, user request). Blocks A011. Id A032 is the next after A031; A016-A019 are unused gaps |
-| A012 | Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email) | fundraising (no owner yet) | Giving Tuesday (computed, Dec 1 2026), offset 0; blockedBy A022 | new (Nov 29 2026); updated in the GoFundMe pass (anchor, blockedBy, notes); not duplicated |
-| A020 | Decide the campaign goal, story and timeline (LC sign-off) | fundraising (no owner yet) | launch -30 (about Jun 1) | GoFundMe pass |
+| A012 | Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email) | fundraising (Wenqi Li by default) | Giving Tuesday (computed, Dec 1 2026), offset 0; blockedBy A022 | new (Nov 29 2026); updated in the GoFundMe pass (anchor, blockedBy, notes); not duplicated |
+| A020 | Decide the campaign goal, story and timeline (LC sign-off) | fundraising (Wenqi Li by default) | launch -30 (about Jun 1) | GoFundMe pass |
 | A021 | Create the new GoFundMe campaign for the season (manual in the GoFundMe UI) | JHBG liaison (Chad Tindel) | launch -16 (about Jun 15); after A020 | GoFundMe pass. Record the slug and public URL in campaign.<season>.json |
 | A022 | Generate the GoFundMe graphics: cover720, extras, Instagram squares and stories (jho-gofundme-campaign) | design (Chad Tindel) | launch -14 (about Jun 17); after A021 | GoFundMe pass |
 | A023 | Upload the cover (cover720 photo-wordmark) and the extra photos to GoFundMe | design (Chad Tindel) | launch -10 (about Jun 21); after A022 | GoFundMe pass. Extras are 16:9 only |
 | A024 | Upload the finished set to the Drive GoFundMe folder | design (Chad Tindel) | launch -10 (about Jun 21); after A022 | GoFundMe pass. Dry-run default upload script |
-| A025 | Archive last year's GoFundMe campaign (close or leave open) before the new one launches | fundraising (no owner yet) | launch -3 (about Jun 28) | GoFundMe pass |
+| A025 | Archive last year's GoFundMe campaign (close or leave open) before the new one launches | fundraising (Wenqi Li by default) | launch -3 (about Jun 28) | GoFundMe pass |
 | A026 | Update the donate page (Hugo donate.md and the Squarespace donate page) to the new campaign | website (David de la Nuez) | launch 0 (Jul 1); after A021 and A025 | GoFundMe pass |
 | A027 | Announce the launch on Instagram, Facebook and X | social (Alice Petre) | launch 0 (Jul 1); after A023 and A026 | GoFundMe pass |
 | A028 | Announce the launch by Mailchimp email | mailchimp (Chad Tindel) | launch 0 (Jul 1); after A026 | GoFundMe pass |
 | A029 | Orchestra amplify email after the launch posts are live | amplify (Chad Tindel) | launch +1 (Jul 2); after A027 | GoFundMe pass |
-| A030 | Mid-season update on the GoFundMe campaign | fundraising (no owner yet) | midSeason (Feb 15 of the second year); after A026 | GoFundMe pass |
-| A031 | End-of-season thank-you and results report | fundraising (no owner yet) | seasonEnd (Jun 15 of the second year); after A030 | GoFundMe pass |
-| A013 | Grant writing: identify and apply for grants | grantWriter (no owner yet) | ongoing | new (Nov 29 2026) |
-| A014 | Donor list and donor liaison: maintain donor list, thank donors | donorLiaison (no owner yet) | ongoing | new (Nov 29 2026) |
+| A030 | Mid-season update on the GoFundMe campaign | fundraising (Wenqi Li by default) | midSeason (Feb 15 of the second year); after A026 | GoFundMe pass |
+| A031 | End-of-season thank-you and results report | fundraising (Wenqi Li by default) | seasonEnd (Jun 15 of the second year); after A030 | GoFundMe pass |
+| A013 | Grant writing: identify and apply for grants | grantWriter (Wenqi Li by default) | ongoing | new (Nov 29 2026) |
+| A014 | Donor list and donor liaison: maintain donor list, thank donors | donorLiaison (Wenqi Li by default) | ongoing | new (Nov 29 2026) |
 | A015 | JHBG / representative re-connections | Chad Tindel (jhbgLiaison) | ongoing | new (Nov 29 2026) |
 
 ### 2.10 Typos / stale text found (normalize in template)
@@ -337,7 +337,7 @@ Skill-drafted now (formerly VY): E01, E07, E09, E11, E12, E13 (plus reminders E0
 1. Who currently owns social media: Alice Petre (Mar, May) replaced Liz Ionescu (Dec, Jul25)? Is liz.ionescu still active? Alice's email?
 2. Should the generated project assume Wednesday concert + Tuesday rehearsals + dress day before, with 8 rehearsals incl. dress (7 weeks) as default, and a holiday-skip list I should hard-code (Thanksgiving week; what was missing 10/14 in Dec)?
 3. Sectionals: always rehearsal #4 (Dec, Mar) or #3 (May 4/14)? Is the single gym+auditorium booking needed every cycle?
-4. Who is the music librarian (acquire/scan/upload): Wenqi (Dec), Alex+Alice (Mar/May), Alice (summer)? Who scans, and is scanning done at all?
+4. Who is the music librarian (acquire/scan/upload): Wenqi (Dec), Alex+Alice (Mar/May), Alice (summer)? RESOLVED 2026-11-29: Libby for all library work, every variant. Still open: who scans, and is scanning done at all?
 5. Who posts social: SM (Alice) or CT? Dec/Jul25 have both CT "post on FB/X/IG" and Liz "create social posts". Which wins, and do the skills' drafts go to Alice?
 6. Do paid soloists/guests/composers exist (need W-9, contract)? Are Barbara Novick, Esther Chung, Michael Lee paid? Who contracts them (VY)? Are Tish, Fred ringers or core paid (roles, rates)?
 7. Where should the amplify email (E19) come from (Alex, VY, Alice), and to whom (roster list or all members)?

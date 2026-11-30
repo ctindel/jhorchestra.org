@@ -89,21 +89,21 @@
    "anchor": "givingTuesday",
    "offset": 0,
    "blockedBy": ["A022"],
-   "notes": "Replaces per-concert Giving Tuesday work for the cycle where it falls (Nov 29 2026 minutes: no owner named yet). The graphics are already in the season's campaign set (A022, skill jho-gofundme-campaign); this item is the push: posts and email. Updated, not duplicated, in the Nov 29 2026 GoFundMe pass."
+   "notes": "Replaces per-concert Giving Tuesday work for the cycle where it falls (Nov 29 2026 minutes: no owner named; Wenqi Li by default, leadership decision 2026-11-29). The graphics are already in the season's campaign set (A022, skill jho-gofundme-campaign); this item is the push: posts and email. Updated, not duplicated, in the Nov 29 2026 GoFundMe pass."
   },
   {
    "id": "A013",
    "title": "Grant writing: identify and apply for grants",
    "role": "grantWriter",
    "when": "ongoing",
-   "notes": "Nov 29 2026 minutes: no owner named yet."
+   "notes": "Nov 29 2026 minutes: no owner named; Wenqi Li by default (leadership decision 2026-11-29)."
   },
   {
    "id": "A014",
    "title": "Donor list and donor liaison: maintain donor list, thank donors",
    "role": "donorLiaison",
    "when": "ongoing",
-   "notes": "Nov 29 2026 minutes: no owner named yet."
+   "notes": "Nov 29 2026 minutes: no owner named; Wenqi Li by default (leadership decision 2026-11-29)."
   },
   {
    "id": "A015",
@@ -119,7 +119,7 @@
    "when": "late May / June each year",
    "anchor": "launch",
    "offset": -30,
-   "notes": "Goal goes in the season's campaign data file (campaign.<season>.json). Owner unassigned (fundraising, no owner named yet)."
+   "notes": "Goal goes in the season's campaign data file (campaign.<season>.json). Owner: fundraising role, Wenqi Li by default (leadership decision 2026-11-29)."
   },
   {
    "id": "A021",
