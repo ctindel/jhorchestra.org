@@ -120,7 +120,7 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
   The presenter line follows the design-system social rule in `design-system/CLAUDE.md`. No progress bar, no
   raised-so-far figure, no "why" claim (none was supplied).
 - **The link.** The QR encodes `GIVE_URL`, the confirmed public page
-  `https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season`, unless `--url` gives another link.
+  `https://www.gofundme.com/f/jhorchestra-20262027-season`, unless `--url` gives another link.
   `--url` must be https on gofundme.com. The run refuses any `/manage/` (organizer dashboard) link unless
   `--allow-manage-url` is passed. The visible text is `gofundme.com`.
 - **Squares** say "Link in bio". **Stories** do not. Instead the bottom block has the QR (343 px box), the handle,
@@ -129,7 +129,7 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
 - **Story layout.** Content spans y=215 to 1665 of the 1920 px frame. The top 215 px and the bottom 255 px are the story
   safe zones (`STORY_SAFE_TOP_OUT`, `STORY_SAFE_BOTTOM_OUT`), chosen for Instagram's header and reply bar. The wordmark is
   the one-line lockup, and the story is centred. Gaps between blocks stay under about 120 px.
-- **QR** (`qr.mjs`) is dependency-free: byte mode, level M, versions 1 to 6 (the 85-byte link is version 6, 41 modules).
+- **QR** (`qr.mjs`) is dependency-free: byte mode, level M, versions 1 to 6 (the 54-byte link is version 4, 33 modules).
   It is drawn as SVG with a 4-module quiet zone on a paper plate, so it is dark on light on both grounds.
   Verified by decoding the rendered PNGs with macOS Vision (`VNDetectBarcodesRequest`), which returned the exact
   link for all four graphics. There is no decoder in the repo, so that check is manual. Repeat it after any change to the URL.
@@ -159,7 +159,7 @@ cd "$(git rev-parse --show-toplevel)"
 node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>]
 ```
 
-- **CLI.** Only `--out <dir>` and `--scheme <id>` are accepted. `--scheme` takes one id from the table and defaults to all five.
+- **CLI.** Only `--out <dir>`, `--scheme <id>`, `--set <scheme|action|cover720>` and `--photos <dir>` are accepted. `--scheme` takes one id from the chosen set and defaults to all of it (all five for the default `scheme` set).
   Any other flag, a positional argument, a repeated flag or an unknown id is an error. `--out` must resolve (through symlinks)
   to a folder inside `<repo>/pr/`.
 - **Limits.** GoFundMe takes one cover plus up to five extra photos, so the generator refuses more than six graphics. Each PNG
@@ -224,6 +224,43 @@ node .claude/skills/jho-instagram/make-gofundme-cover.mjs --set action --photos 
   check. Writes go through the same temp folder and atomic move.
 - Tests: the `action` cases in `make-gofundme-cover.test.mjs` (cap, static refusal, percentile rule, stubbed and real Chromium contrast,
   photo reader, data-URI embed, no committed photos, token-only colour, one scrim at most, duotone on E only).
+
+### 720 cover set (`--set cover720`), for the slot GoFundMe shows small
+
+GoFundMe serves the cover slot (the first image) through its own resizer at 720x405, and shows it about 722 CSS px wide on a
+2x retina screen. So the cover is upscaled 2x and soft. Only the extra photos are served at full resolution. This set is
+designed for that 720 downscale: every text element is at least **23 CSS px** at the 1280 layout, which is 13 px at 720 wide
+(x-height about 9 px). No presenter line and no small goal line. Everything is large Playfair, with solid plates only.
+
+```bash
+node .claude/skills/jho-instagram/make-gofundme-cover.mjs --set cover720 [--photos <dir>] [--scheme <id>] [--out <dir>]
+```
+
+| Variant id | Look | Notes |
+| --- | --- | --- |
+| `photo-wordmark` | the approved ensemble photo full bleed (`design-system/assets/photos/orchestra.jpg`, centre crop), a full-width solid paper band at the bottom with the live wordmark (64 px), bar and headline (56 px, one line) | **Recommended cover.** A real photo, with the largest type that still reads at 720. The goal is on the GoFundMe page. |
+| `type-only` | paper ground, no photo; headline 108 px on two lines, wordmark 48 px, `Help us reach $10,000` at 52 px | Biggest type and the only variant with the goal line. No photo to soften. |
+| `action-photo` | church action photo full bleed, top-aligned 16:9 crop (conductor kept); a solid ink plate down the left half with the stacked wordmark (saffron, 49 px font) and headline (48 px, two lines) | Needs `--photos <dir>` holding `church.jpg`. |
+
+Files are `JHO_GoFundMe_Cover720_<id>_2560x1440.png` and `.html`. The set's cap is six, like the others.
+
+- **Photo for action-photo.** Make the copy with `sips -s format jpeg -s formatOptions 85 -Z 2560 <orig> --out <dir>/church.jpg`.
+  The folder must be outside the repo, as for the action set. Only `church.jpg` is read, and only when a chosen variant needs it.
+- **Min font size (runtime).** `fontSizeProblems` reads each text element's computed font-size on the rendered page. Any
+  element under 23 px fails the render, with its label. The wordmark is checked by its height: font-size is the height for
+  the horizontal lockup, and height / 3.26 for the stacked one. The static test also reads every declared size.
+- **Contrast.** Every text role must reach **4.5:1** on its solid ground (no large-text exemption, since the copy is only 13 px
+  when shown). Measured on the token hex values: ink on paper 16.09:1, subway on paper 6.36:1, paper on ink 16.09:1, saffron on
+  ink 8.68:1. Refused: tandoor on paper (3.74:1) and cilantro on paper (3.66:1) or on ink (4.39:1).
+- **Fonts.** Requires Playfair 900 only (`COVER720_FONTS`). The default renderer list requires Inter 600, which these pages
+  never load, so every variant would fail without this.
+- **Checks.** Overflow, the 85% safe zone, photo loaded (skipped for `type-only`), the 23 px font-size minimum, the exact size,
+  the 20 MB limit, and the atomic temp-folder move, as for the other sets.
+- **Simulation.** A 720x405 downscale and 2x upscale (sips) of each final PNG keeps every line legible. Check this after any
+  change: `sips -z 405 720 <png> --out <a>.png` then `sips -z 810 1440 <a>.png --out <b>.png`.
+- Tests: the `cover720` cases in `make-gofundme-cover.test.mjs` (count and cap, static contrast and layout refusals, the
+  23 px declared-size test, no presenter line, photo sourcing, `readPhotos` by name, CLI parsing, and two real-Chromium checks:
+  a 22 px probe and a 22 px goal that the real render refuses with no output written).
 
 ## Known quirks (found while building this)
 

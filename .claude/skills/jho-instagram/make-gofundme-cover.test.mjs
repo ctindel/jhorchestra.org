@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
 import {
   ACTION_VARIANTS, actionProblems, buildActionCover, buildGofundmeCover, contrast, contrastCheck, contrastOfLum,
-  contrastVerdict, COVER, graphicName, GROUNDS, HEADLINE_LINES, luminance, MAX_PHOTO_BYTES, MAX_VARIANTS, parseCoverArgs,
+  contrastVerdict, COVER, COVER720_VARIANTS, cover720Problems, buildCover720, fontSizeProblems, graphicName, GROUNDS,
+  HEADLINE, HEADLINE_LINES, luminance, MAX_PHOTO_BYTES, MAX_VARIANTS, MIN_TEXT_CSS, parseCoverArgs,
   PHOTO, PHOTO_FILES, photoProblems, PRESENTS, PIXEL_PERCENTILE, readPhotos, refuseUnsafeTargets, relLum,
   renderGofundmeCover, resolveCoverOutDir, SCHEMES, safeInset, safeZoneProblems, schemeProblems, SETS, TOKEN_HEX,
   WORDMARK_COLORS,
@@ -711,5 +712,139 @@ test('action copy is the brief in every variant: presenter, headline (on two lin
 test('the scheme set is unchanged by the action code: its HTML is the same markup with no data URI and no action copy hooks', () => {
   for (const g of buildGofundmeCover(DSP)) {
     assert.doesNotMatch(g.html, /data-copy|data:image/, g.name);
+  }
+});
+
+/* ───────────── 720 cover set (--set cover720): for the slot GoFundMe shows at 720 px wide ───────────── */
+
+const COVER720_IDS = ['photo-wordmark', 'type-only', 'action-photo'];
+
+test('cover720 set: three variants named JHO_GoFundMe_Cover720_<id>_2560x1440, 2560x1440 at a 1280x720 layout, cap six', () => {
+  assert.deepEqual(COVER720_VARIANTS.map((v) => v.id), COVER720_IDS);
+  const out = buildCover720(DSP, COVER720_VARIANTS, FAKE_PHOTOS);
+  assert.deepEqual(out.map((g) => g.name), COVER720_IDS.map((id) => `JHO_GoFundMe_Cover720_${id}_2560x1440`));
+  for (const g of out) assert.deepEqual([g.outW, g.outH, g.cssW, g.cssH], [2560, 1440, 1280, 720], g.name);
+  assert.equal(SETS.cover720.cap, 6);
+  assert.equal(graphicName('photo-wordmark', 'cover720'), 'JHO_GoFundMe_Cover720_photo-wordmark_2560x1440');
+  assert.equal(graphicName('paper'), 'JHO_GoFundMe_Cover_paper_2560x1440', 'the scheme names are unchanged');
+});
+
+test('cover720 set: more than six variants is refused before any render, with the set named by its cap', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-720-cap-'));
+  try {
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...COVER720_VARIANTS[1], id: `X${i}` }));
+    let renders = 0;
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'cover720', schemes: seven, photos: FAKE_PHOTOS,
+      render: async () => { renders++; } }), /7 variants, the limit is 6/);
+    assert.equal(renders, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('cover720: every variant passes its static rules; contrast under 4.5:1, a bad photo, ground or layout, or a missing church photo is refused', () => {
+  for (const v of COVER720_VARIANTS) assert.deepEqual(cover720Problems(v), [], v.id);
+  const typeV = COVER720_VARIANTS[1];
+  const plate = COVER720_VARIANTS[2];
+  // Why 4.5 here: the 720 cover has no large-text exemption, since the text is only 13 px when shown.
+  assert.match(cover720Problems({ ...typeV, colors: { ...typeV.colors, goal: 'tandoor' } }).join(';'),
+    /goal tandoor on paper is 3\.74:1, below 4\.5:1/);
+  assert.match(cover720Problems({ ...typeV, colors: { ...typeV.colors, goal: 'cilantro' } }).join(';'),
+    /goal cilantro on paper is 3\.66:1, below 4\.5:1/);
+  assert.match(cover720Problems({ ...plate, colors: { ...plate.colors, text: 'cilantro' } }).join(';'),
+    /text cilantro on ink is 4\.39:1, below 4\.5:1/);
+  assert.match(cover720Problems({ ...plate, photo: 'stage' }).join(';'), /photo stage is not orchestra, church or none/);
+  assert.match(cover720Problems({ ...plate, layout: 'centre' }).join(';'), /layout centre is not photo-band, type or photo-plate/);
+  assert.match(cover720Problems({ ...typeV, ground: 'tandoor' }).join(';'), /ground tandoor is not an approved ground/);
+  assert.throws(() => buildCover720(DSP, [plate], undefined), /cover720 action-photo needs the church photo/);
+  assert.throws(() => buildCover720(DSP, [{ ...typeV, colors: { ...typeV.colors, goal: 'tandoor' } }]),
+    /cover720 type-only refused: goal tandoor on paper/);
+});
+
+test('cover720: no text is smaller than 23 CSS px; every declared font-size, and every wordmark (horizontal = height, stacked = height / 3.26), is 23 or more', () => {
+  for (const g of buildCover720(DSP, COVER720_VARIANTS, FAKE_PHOTOS)) {
+    const sizes = [...g.html.matchAll(/font-size:([\d.]+)px/g)].map((m) => Number(m[1]));
+    assert.ok(sizes.length >= 1, `${g.id} declares its text sizes`);
+    for (const px of sizes) assert.ok(px >= MIN_TEXT_CSS, `${g.id} font-size ${px}px`);
+    const marks = [...g.html.matchAll(/orientation="(horizontal|stacked)"[^>]*height="([\d.]+)"/g)];
+    assert.ok(marks.length >= 1, `${g.id} has a wordmark`);
+    for (const [, orientation, h] of marks) {
+      const px = orientation === 'stacked' ? Number(h) / 3.26 : Number(h);
+      assert.ok(px >= MIN_TEXT_CSS, `${g.id} ${orientation} wordmark is ${px.toFixed(1)}px`);
+    }
+  }
+});
+
+test('cover720: no presenter line (15 px is too small at 720 wide), no URL, QR or Free Admission; the goal appears only in type-only', () => {
+  const out = buildCover720(DSP, COVER720_VARIANTS, FAKE_PHOTOS);
+  for (const g of out) {
+    const text = visibleText(g.html);
+    assert.ok(!text.includes(PRESENTS), `${g.id} has no presenter line`);
+    assert.ok(text.includes(HEADLINE_LINES.join(' ')), `${g.id} has the headline`);
+    assert.doesNotMatch(text, /Free Admission|https?:|QR/i, g.id);
+    assert.equal(text.includes('$10,000'), g.id === 'type-only', `${g.id} goal`);
+  }
+});
+
+test('cover720: the orchestra photo is served by path from the design system, the church photo is a data URI, and type-only has no image', () => {
+  const html = Object.fromEntries(buildCover720(DSP, COVER720_VARIANTS, { church: 'data:image/jpeg;base64,AAAA' })
+    .map((g) => [g.id, g.html]));
+  assert.match(html['photo-wordmark'], /<img[^>]*src="\.\.\/design-system\/assets\/photos\/orchestra\.jpg"/);
+  assert.match(html['action-photo'], /<img[^>]*src="data:image\/jpeg;base64,AAAA"/);
+  assert.doesNotMatch(html['action-photo'], /orchestra\.jpg/);
+  assert.doesNotMatch(html['type-only'], /<img/);
+});
+
+test('readPhotos with names reads only those photos, so cover720 needs church.jpg alone; an unknown or missing name is an error', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-photos-names-'));
+  try {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    await writeFile(path.join(dir, PHOTO_FILES.church), jpeg);
+    assert.deepEqual(Object.keys(await readPhotos(dir, ['church'])), ['church']);
+    assert.deepEqual(await readPhotos(dir, []), {});
+    await assert.rejects(readPhotos(dir, ['stage']), /missing photo .*stage\.jpg/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('parseCoverArgs: --photos is accepted for cover720 and refused for the scheme set; --scheme is checked against the cover720 ids', () => {
+  assert.deepEqual(parseCoverArgs(['--set', 'cover720', '--photos', '/x', '--scheme', 'action-photo']),
+    { set: 'cover720', photos: '/x', scheme: 'action-photo' });
+  assert.deepEqual(parseCoverArgs(['--set', 'cover720']), { set: 'cover720' });
+  assert.throws(() => parseCoverArgs(['--set', 'cover720', '--scheme', 'A']),
+    /unknown scheme A \(one of photo-wordmark, type-only, action-photo\)/);
+  assert.throws(() => parseCoverArgs(['--set', 'scheme', '--photos', '/x']), /--photos is only for --set action or cover720/);
+});
+
+test('Playwright: fontSizeProblems flags a 22 px line and passes 23 px, on the real computed style', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-font-'));
+  const probe = (size) => `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0">`
+    + `<div class="ig-artboard" style="position:relative;width:1280px;height:720px;overflow:hidden;background:#fff;font-family:Arial">`
+    + `<div style="position:absolute;left:96px;top:300px;font-size:${size}px">Help us reach $10,000</div></div></body></html>`;
+  const run = (size) => renderPage({
+    root: DS_ROOT, pagePath: '/gfm-font-probe.html', html: probe(size), width: 1280, height: 720,
+    viewport: { width: 1280, height: 720 }, scale: 1, selector: '.ig-artboard', png: path.join(dir, 'probe.png'),
+    requireFonts: [], dc: false, imageTimeoutMs: 3000,
+    assertions: async (pg) => fontSizeProblems(pg, MIN_TEXT_CSS),
+  });
+  try {
+    await assert.rejects(run(22), /"Help us reach \$10,000" is 22px, below the 23px minimum/);
+    await run(23);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Playwright: a cover720 variant with text under 23 CSS px is refused by the real render, and nothing is written', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-720-small-'));
+  try {
+    const small = { ...COVER720_VARIANTS[1], id: 'small-goal', goalSize: 22 };
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'cover720', schemes: [small] }),
+      /"Help us reach \$10,000" is 22px, below the 23px minimum/);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

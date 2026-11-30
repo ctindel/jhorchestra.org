@@ -49,7 +49,7 @@ const BRAND_LINE = 'An orchestra as many voices — tuned to the rhythm of Jacks
  * (organizer dashboard) link unless allowManageUrl is set (--allow-manage-url), so a dashboard link cannot
  * reach the graphics by accident. Override with --url for any other https gofundme.com link.
  */
-export const GIVE_URL = 'https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season';
+export const GIVE_URL = 'https://www.gofundme.com/f/jhorchestra-20262027-season';
 /** Text shown on the graphics. The QR encodes the URL, not this. */
 export const GIVE_LABEL = 'gofundme.com';
 const GIVE_HOSTS = new Set(['gofundme.com', 'www.gofundme.com']);
@@ -70,15 +70,15 @@ const STORY_PAD = { top: SAFE_CSS.top, bottom: SAFE_CSS.bottom, side: 24 };
 /** Empty area for the user's Instagram link sticker: 420 x 160 output px, in artboard CSS px. Keep it empty. */
 const STICKER = { w: (420 * STORY.cssW) / STORY.outW, h: (160 * STORY.cssH) / STORY.outH };
 /**
- * Square QR size, in CSS px. A version-6 symbol is 49 modules with its quiet zone. 128 CSS px is 198 output px,
- * which is 4 output px per module, enough for a phone to read at Instagram's display size.
+ * Square QR size, in CSS px. The GIVE_URL symbol is version 4, 33 modules, or 41 with its quiet zone. 128 CSS px is
+ * 198 output px, which is about 4.8 output px per module, enough for a phone to read at Instagram's display size.
  */
 const SQUARE_QR = 128;
 /** Square wordmark height, CSS px. Reduced from 120 to make room for the larger QR. */
 const SQUARE_MARK = 96;
 /**
- * Story QR size, CSS px. 108 CSS px is about 343 output px, which is 49 modules at about 7 output px each.
- * The story QR is the largest code on any graphic, so it scans at a glance from the phone's screen.
+ * Story QR size, CSS px. 108 CSS px is about 343 output px, which is 41 modules (with the quiet zone) at about 8.4
+ * output px each. The story QR is the largest code on any graphic, so it scans at a glance from the phone's screen.
  */
 export const STORY_QR = 108;
 /**

@@ -20,7 +20,7 @@ import { encodeQr, formatBits, qrSvg, rsGenerator, rsRemainder } from './qr.mjs'
 const DSP = '../design-system';
 /** The public campaign page. Expected to be the link to publish once the user confirms it. */
 /** The organizer dashboard link. Used only to exercise the guard. It is never the default. */
-const MANAGE_URL = 'https://www.gofundme.com/manage/support-the-jackson-heights-orchestra-20262027-season';
+const MANAGE_URL = 'https://www.gofundme.com/manage/jhorchestra-20262027-season';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 
 /** Reads the 15 format bits back from the matrix, first copy (ISO 18004 Figure 25 positions). */
@@ -106,17 +106,17 @@ test('format information is a valid BCH codeword and both copies agree', () => {
   assert.equal(readFormatFirst(m), second);
 });
 
-test('the GoFundMe link encodes as version 6 (41 modules), the smallest that fits 85 bytes at level M', () => {
-  // Why: version 5 holds 84 bytes, so an off-by-one there would silently change the symbol size.
-  const { version, size } = encodeQr(MANAGE_URL);
-  assert.equal(new TextEncoder().encode(MANAGE_URL).length, 85);
-  assert.equal(version, 6);
-  assert.equal(size, 41);
+test('the GoFundMe link encodes as version 4 (33 modules), the smallest that fits 54 bytes at level M', () => {
+  // Why: version 3 holds 42 bytes at level M, so an off-by-one there would silently change the symbol size.
+  const { version, size } = encodeQr(GIVE_URL);
+  assert.equal(new TextEncoder().encode(GIVE_URL).length, 54);
+  assert.equal(version, 4);
+  assert.equal(size, 33);
 });
 
 test('finder patterns, separators and timing patterns are where ISO 18004 puts them', () => {
   // Why: a reader locates the code by these. A misplaced finder means no scan at all.
-  const { modules: m, size: N } = encodeQr(MANAGE_URL);
+  const { modules: m, size: N } = encodeQr(GIVE_URL);
   for (let i = 0; i < 7; i++) {
     assert.equal(m[0][i], true, `top row of top-left finder, col ${i}`);
     assert.equal(m[6][i], true, `bottom row of top-left finder, col ${i}`);
@@ -134,10 +134,10 @@ test('finder patterns, separators and timing patterns are where ISO 18004 puts t
 });
 
 test('golden hash of the module matrix, for the given link and the public link', () => {
-  // Why: any change to the encoder shows up here. Both matrices were decoded by macOS Vision after this was
-  // recorded (the rendered PNGs decode to the exact URL). A change must be re-verified with a decoder, not just re-hashed.
-  assert.equal(matrixHash(MANAGE_URL), '8bd31fb526ade28e34c4c413c7360a6b90df10109359a8d6e84f0b01c90044ab');
-  assert.equal(matrixHash(GIVE_URL), 'c2c61a190af8a08aa7dc74cd3b8fc972070ee82ec0c5f2d181a651c419201a93');
+  // Why: any change to the encoder shows up here. The rendered PNGs of the GIVE_URL matrix were decoded by macOS Vision
+  // to the exact URL when this was recorded. A change must be re-verified with a decoder, not just re-hashed.
+  assert.equal(matrixHash(MANAGE_URL), 'a965455915ba407b633c2591a5de86b242623e1231a0e25991dc7e2323711d57');
+  assert.equal(matrixHash(GIVE_URL), '2e4ee41f483b5c7cece0eadf03f4d9f96ff4c437f6c8f888af7d877bfc604afa');
 });
 
 test('text longer than version 6 at level M is refused, not encoded wrong', () => {
@@ -148,9 +148,10 @@ test('text longer than version 6 at level M is refused, not encoded wrong', () =
 test('qrSvg puts a 4-module quiet zone around the symbol, and escapes caller colours', () => {
   // Why: no quiet zone and readers miss the code. Dark-on-light is what the paper plate guarantees. Colours and style
   // are attribute values, so a quote in them must not break out of the attribute.
-  const svg = qrSvg(MANAGE_URL, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)' });
-  assert.match(svg, /viewBox="0 0 49 49"/);
-  assert.match(svg, /<rect width="49" height="49" style="fill:var\(--jho-paper\)"\/>/);
+  // 33 modules (version 4) plus the 4-module quiet zone on each side is 41.
+  const svg = qrSvg(GIVE_URL, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)' });
+  assert.match(svg, /viewBox="0 0 41 41"/);
+  assert.match(svg, /<rect width="41" height="41" style="fill:var\(--jho-paper\)"\/>/);
   assert.match(svg, /<path style="fill:var\(--jho-ink\)"/);
   assert.match(svg, /shape-rendering="crispEdges"/);
   const hostile = qrSvg(GIVE_URL, { ink: 'red" onload="x', paper: '#fff' });
@@ -190,7 +191,7 @@ test('the output folder must resolve inside <repo>/pr/', async () => {
 
 test('the default link is the confirmed public /f/ URL, and the visible label is gofundme.com', () => {
   // Pins the link the brief gave. Changing it is a deliberate edit, and the guard above applies to it.
-  assert.equal(GIVE_URL, 'https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season');
+  assert.equal(GIVE_URL, 'https://www.gofundme.com/f/jhorchestra-20262027-season');
   assert.equal(GIVE_LABEL, 'gofundme.com');
 });
 
@@ -250,12 +251,13 @@ test('squares say "Link in bio"; stories do not, and stories leave an empty stic
   }
 });
 
-test('the story QR is 340 output px or larger, and at least 4 px per module (49 modules with the quiet zone)', () => {
+test('the story QR is 340 output px or larger, and at least 4 px per module (with the quiet zone)', () => {
   // Why: a phone reads the story QR at the display size. Below 4 px per module the scan fails. The user asked for
-  // about 340 px, the largest code on the graphic.
+  // about 340 px, the largest code on the graphic. The module count comes from the encoder, plus the 4-module quiet zone.
+  const modules = encodeQr(GIVE_URL).size + 8;
   const outPx = (STORY_QR * STORY.outW) / STORY.cssW;
   assert.ok(outPx >= 340, `story QR is ${outPx.toFixed(1)} output px`);
-  assert.ok(outPx / 49 >= 4, `story QR is ${(outPx / 49).toFixed(2)} px per module`);
+  assert.ok(outPx / modules >= 4, `story QR is ${(outPx / modules).toFixed(2)} px per module`);
 });
 
 test('story content spans 215 to 1665 output px: top safe zone 215, bottom safe zone 255, sticker ends at 1665', () => {

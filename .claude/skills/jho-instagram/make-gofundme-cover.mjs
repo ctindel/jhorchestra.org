@@ -14,11 +14,16 @@
  *                  segment vanishes on this ground, so not recommended
  *   paper-bottom   the paper scheme with the photo band at the bottom
  *
- * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>] [--set scheme|action]
+ * 720 cover set (--set cover720): GoFundMe serves the cover slot at 720x405 and shows it about 722 CSS px wide on a 2x
+ * screen, so it is upscaled 2x and soft. These are designed for that: every text element is at least MIN_TEXT_CSS (23)
+ * px at the 1280 layout, so 13 px at 720. Only large text, no presenter line, no small goal line. See COVER720_VARIANTS.
+ *
+ * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>] [--set scheme|action|cover720]
  *          [--photos <dir>]
  *   --scheme takes one id of the chosen set and defaults to all of it. --set defaults to scheme (the five colour
  *   schemes above). --set action renders the ACTION_VARIANTS exploration (A to E), which needs --photos <dir>: a folder
- *   outside the repo holding church.jpg and stage.jpg (see readPhotos). Each set has its own cap of six graphics.
+ *   outside the repo holding church.jpg and stage.jpg (see readPhotos). --set cover720 renders COVER720_VARIANTS;
+ *   --photos <dir> is needed only for the action-photo variant and reads church.jpg alone. Each set has its own cap of six graphics.
  *   --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored) and must resolve to a folder inside <repo>/pr/.
  *
  * Action set: a departure from the design-system default, made at the user's request for the GoFundMe cover only
@@ -157,11 +162,48 @@ export const PHOTO_FILES = { church: 'church.jpg', stage: 'stage.jpg' };
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 
 /**
- * The sets. scheme is the default (five colour schemes); action is the --set action exploration. Each has its own cap.
+ * Minimum computed font-size, CSS px at the 1280 layout, for every text element of the 720 cover set. The cover slot is
+ * shown at 720 px wide, so this is 13 px there (x-height about 9 px). Checked on the rendered page (fontSizeProblems).
+ */
+export const MIN_TEXT_CSS = 23;
+/**
+ * The fonts the 720 set must load. All its text is Playfair (the live wordmark and headline), with no Inter line, so the
+ * renderer's default list (which requires Inter 600) would fail every variant. Passed as requireFonts for this set only.
+ */
+export const COVER720_FONTS = [{ family: 'Playfair Display', weight: 900 }];
+/** Minimum WCAG 2.x contrast for every text role of the 720 cover set. Stricter than the scheme set: no large-text exemption. */
+export const CONTRAST_720_MIN = 4.5;
+
+/**
+ * The 720 cover set (--set cover720). Every text element is large, with no presenter line and no small goal line.
+ * Solid plates only; no gradient, no blur, no overlay. Each variant names tokens only.
+ *   photo-band   'photo-wordmark': the orchestra photo full bleed (centre crop, 16:9). A full-width solid paper band at the
+ *                bottom holds the live wordmark, the bar and the headline on one line.
+ *   type         'type-only': paper ground, no photo. The headline very large on two lines, the wordmark and the goal.
+ *   photo-plate  'action-photo': the church action photo full bleed (conductor top-right, kept by a top-aligned crop). A
+ *                solid ink plate down the left half holds the stacked wordmark, the bar and the headline on two lines.
+ *   photo        'orchestra' (design-system photo, served by path) or 'church' (from --photos, embedded as a data URI), or
+ *                null for no photo.
+ */
+export const COVER720_VARIANTS = [
+  { id: 'photo-wordmark', layout: 'photo-band', photo: 'orchestra', pos: '50% 50%',
+    plate: { ground: 'paper', h: 280 }, colors: { text: 'ink', wordmark: 'subway' },
+    wordmarkH: 64, headline: 56, bar: 360 },
+  { id: 'type-only', layout: 'type', photo: null, ground: 'paper', colors: { text: 'ink', wordmark: 'subway', goal: 'subway' },
+    wordmarkH: 48, headline: 108, goalSize: 52, bar: 480 },
+  { id: 'action-photo', layout: 'photo-plate', photo: 'church', pos: '50% 0%',
+    plate: { ground: 'ink', w: 640 }, colors: { text: 'paper', wordmark: 'saffron' },
+    wordmarkH: 160, headline: 48, bar: 360 },
+];
+
+/**
+ * The sets. scheme is the default (five colour schemes); action is the --set action exploration; cover720 is the 720 cover
+ * set. Each has its own cap.
  */
 export const SETS = {
   scheme: { items: SCHEMES, cap: MAX_VARIANTS },
   action: { items: ACTION_VARIANTS, cap: MAX_VARIANTS },
+  cover720: { items: COVER720_VARIANTS, cap: MAX_VARIANTS },
 };
 
 /** Minimum pixel contrast, measured as the 10th percentile over the glyph box (WCAG 1.4.3 thresholds). */
@@ -268,10 +310,14 @@ function artboardFor(s, dsp) {
   }, inner);
 }
 
-/** File stem: JHO_GoFundMe_Cover_<id>_2560x1440 for the scheme set, JHO_GoFundMe_Cover_action-<id>_2560x1440 for action. */
+/**
+ * File stem: JHO_GoFundMe_Cover_<id>_2560x1440 for the scheme set, JHO_GoFundMe_Cover_action-<id>_2560x1440 for action,
+ * and JHO_GoFundMe_Cover720_<id>_2560x1440 for the 720 cover set.
+ */
 export function graphicName(id, set = 'scheme') {
+  const kind = set === 'cover720' ? 'Cover720' : 'Cover';
   const prefix = set === 'action' ? 'action-' : '';
-  return `JHO_GoFundMe_Cover_${prefix}${id}_${COVER.outW}x${COVER.outH}`;
+  return `JHO_GoFundMe_${kind}_${prefix}${id}_${COVER.outW}x${COVER.outH}`;
 }
 
 /**
@@ -379,6 +425,144 @@ function actionArtboard(v, src) {
     background: 'var(--jho-ink)', color: 'var(--jho-paper)', fontFamily: 'var(--jho-font-text)', position: 'relative',
     overflow: 'hidden', boxSizing: 'border-box', padding: 0,
   }, photo + scrim + plate + actionCopyHtml(v));
+}
+
+/** Markup for the Wordmark component as live type. Horizontal: font-size = height. Stacked: font-size = height / 3.26. */
+function markTag(orientation, color, height) {
+  return `<x-import component-from-global-scope="${NS}.Wordmark" orientation="${orientation}" color="${color}" height="${height}"></x-import>`;
+}
+
+/**
+ * Problems with a 720 variant before it renders: layout, photo, ground, and the contrast of every text role on its ground
+ * (the grounds are solid, so the token ratio is exact). The font size is checked on the rendered page (fontSizeProblems).
+ * @param {object} v one of COVER720_VARIANTS
+ * @returns {string[]}
+ */
+export function cover720Problems(v) {
+  const problems = [];
+  if (!['photo-band', 'type', 'photo-plate'].includes(v.layout)) {
+    problems.push(`layout ${v.layout} is not photo-band, type or photo-plate`);
+  }
+  if (![null, 'orchestra', 'church'].includes(v.photo)) problems.push(`photo ${v.photo} is not orchestra, church or none`);
+  const ground = v.layout === 'type' ? v.ground : v.plate?.ground;
+  if (!GROUNDS.includes(ground)) problems.push(`ground ${ground} is not an approved ground (${GROUNDS.join(', ')})`);
+  if (!WORDMARK_COLORS.includes(v.colors.wordmark)) problems.push(`wordmark ${v.colors.wordmark} is not a Wordmark colourway`);
+  for (const [role, token] of Object.entries(v.colors)) {
+    if (!(token in TOKEN_HEX)) {
+      problems.push(`${role} ${token} is not a design-system token`);
+      continue;
+    }
+    if (!TOKEN_HEX[ground]) continue;
+    const ratio = contrast(TOKEN_HEX[token], TOKEN_HEX[ground]);
+    if (ratio < CONTRAST_720_MIN) problems.push(`${role} ${token} on ${ground} is ${ratio.toFixed(2)}:1, below ${CONTRAST_720_MIN}:1`);
+  }
+  return problems;
+}
+
+/** photo-band: the photo full bleed, then a full-width solid band at the bottom with the wordmark, bar and headline. */
+function photoBandHtml(v, src) {
+  const i = safeInset(COVER);
+  return actionPhotoHtml(src, v.pos)
+    + `<div data-frame style="${css({ position: 'absolute', left: 0, right: 0, bottom: 0, height: v.plate.h,
+        background: `var(--jho-${v.plate.ground})`, padding: `${i.t}px ${i.r}px ${i.b}px ${i.l}px`, boxSizing: 'border-box',
+        display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' })}">`
+    + `<div style="${css({ display: 'flex', justifyContent: 'center' })}">${markTag('horizontal', v.colors.wordmark, v.wordmarkH)}</div>`
+    + `<div style="${css({ marginTop: 14, width: v.bar })}">${mosaic('bar')}</div>`
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1.04,
+        letterSpacing: '-0.02em', color: `var(--jho-${v.colors.text})`, marginTop: 16, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
+    + `</div>`;
+}
+
+/** type: paper ground, no photo. The headline very large on two lines, then the wordmark, bar and the goal. */
+function typeHtml(v) {
+  const i = safeInset(COVER);
+  const col = (t) => `var(--jho-${t})`;
+  return `<div data-frame style="${css({ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%',
+      padding: `${i.t}px ${i.r}px ${i.b}px ${i.l}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+      justifyContent: 'center', alignItems: 'flex-start', textAlign: 'left' })}">`
+    + `<div style="${css({ display: 'flex' })}">${markTag('horizontal', v.colors.wordmark, v.wordmarkH)}</div>`
+    + `<div style="${css({ marginTop: 22, width: v.bar })}">${mosaic('bar')}</div>`
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1,
+        letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 26, whiteSpace: 'nowrap' })}">${esc(HEADLINE_LINES[0])}<br>${esc(HEADLINE_LINES[1])}</div>`
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontStyle: 'italic', fontSize: v.goalSize, lineHeight: 1.3,
+        color: col(v.colors.text), marginTop: 20, whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal',
+        fontWeight: 900, color: col(v.colors.goal) })}">${esc(GOAL)}</strong></div>`
+    + `</div>`;
+}
+
+/**
+ * photo-plate: the photo full bleed, then a solid plate down the left half with the stacked wordmark, bar and headline on
+ * two lines. The plate's right padding is 48 px, so the copy has room to sit inside the 85% zone on the left.
+ */
+function photoPlateHtml(v, src) {
+  const i = safeInset(COVER);
+  const col = (t) => `var(--jho-${t})`;
+  return actionPhotoHtml(src, v.pos)
+    + `<div data-frame style="${css({ position: 'absolute', left: 0, top: 0, width: v.plate.w, height: '100%',
+        background: `var(--jho-${v.plate.ground})`, padding: `${i.t}px 48px ${i.b}px ${i.l}px`, boxSizing: 'border-box',
+        display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-start', textAlign: 'left' })}">`
+    + `<div style="${css({ display: 'flex' })}">${markTag('stacked', v.colors.wordmark, v.wordmarkH)}</div>`
+    + `<div style="${css({ marginTop: 22, width: v.bar })}">${mosaic('bar')}</div>`
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1.04,
+        letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 26, whiteSpace: 'nowrap' })}">${esc(HEADLINE_LINES[0])}<br>${esc(HEADLINE_LINES[1])}</div>`
+    + `</div>`;
+}
+
+/** One 720 variant as an artboard. Export is flat (no radius, no shadow). */
+function cover720Artboard(v, dsp, photos) {
+  const src = v.photo === 'church' ? photos.church : `${dsp}/${PHOTO}`;
+  const inner = v.layout === 'type' ? typeHtml(v) : v.layout === 'photo-band' ? photoBandHtml(v, src) : photoPlateHtml(v, src);
+  return artboard({ cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.cssW, outH: COVER.cssH }, {
+    background: `var(--jho-${v.layout === 'type' ? v.ground : 'ink'})`, color: 'var(--jho-ink)', fontFamily: 'var(--jho-font-text)',
+    position: 'relative', overflow: 'hidden', boxSizing: 'border-box', padding: 0,
+  }, inner);
+}
+
+/**
+ * The 720 cover graphics as standalone pages. Pure: no I/O. Throws if a variant fails its static rules, or needs the church
+ * photo and none was read, so a refused variant never renders.
+ * @param {string} dsp design-system path relative to the HTML's folder ('.' for the in-memory page)
+ * @param {object[]} variants
+ * @param {{church?: string}} [photos] data URI of church.jpg, from readPhotos(dir, ['church'])
+ * @returns {Array<{id: string, name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string, photo: string | null}>}
+ */
+export function buildCover720(dsp, variants, photos) {
+  for (const v of variants) {
+    const problems = cover720Problems(v);
+    if (problems.length) throw new Error(`make-gofundme-cover: cover720 ${v.id} refused: ${problems.join('; ')}`);
+    if (v.photo === 'church' && !photos?.church) {
+      throw new Error(`make-gofundme-cover: cover720 ${v.id} needs the church photo (--photos <dir> with church.jpg)`);
+    }
+  }
+  return variants.map((v) => ({
+    id: v.id, name: graphicName(v.id, 'cover720'), cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.outW, outH: COVER.outH,
+    inset: safeInset(COVER), photo: v.photo, html: page(`GoFundMe cover 720 ${v.id}`, dsp, cover720Artboard(v, dsp, photos)),
+  }));
+}
+
+/**
+ * Font-size check for the 720 set, run on the rendered page. Every element with its own text must compute to at least
+ * minPx CSS px (the artboard is at 1x zoom, so computed px are the 1280 layout). At 720 wide the text is then 13 px or more.
+ * @param {import('playwright').Page} pg
+ * @param {number} minPx
+ * @returns {Promise<string[]>} problems (empty when every text element is large enough)
+ */
+export async function fontSizeProblems(pg, minPx) {
+  return pg.evaluate((min) => {
+    const art = document.querySelector('.ig-artboard');
+    if (!art) return ['no .ig-artboard element on the page'];
+    const problems = [];
+    for (const el of art.querySelectorAll('*')) {
+      const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim() !== '');
+      if (!hasText) continue;
+      const px = parseFloat(getComputedStyle(el).fontSize);
+      if (px < min) {
+        const label = (el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
+        problems.push(`"${label}" is ${px}px, below the ${min}px minimum (at 720 wide that is under 13px, too small for the GoFundMe cover)`);
+      }
+    }
+    return problems;
+  }, minPx);
 }
 
 /**
@@ -600,16 +784,18 @@ export async function resolveCoverOutDir(arg) {
  * Reads the action photos from a folder outside the repo, as data URIs. The folder must not be inside <repo> (so the
  * photos cannot be committed), each file must be a JPEG and a regular file (no symlink), and each is under 8 MB.
  * @param {string} dir the --photos folder
- * @returns {Promise<{church: string, stage: string}>}
+ * @param {string[]} [names] the photo keys to read (PHOTO_FILES keys). Defaults to all of them.
+ * @returns {Promise<{church?: string, stage?: string}>}
  */
-export async function readPhotos(dir) {
+export async function readPhotos(dir, names = Object.keys(PHOTO_FILES)) {
   const real = await realpath(dir);
   const repoReal = await realpath(REPO);
   if (isInside(repoReal, real)) {
     throw new Error(`make-gofundme-cover: --photos must be outside the repo, got ${real}; the photos are not committed`);
   }
   const out = {};
-  for (const [key, name] of Object.entries(PHOTO_FILES)) {
+  for (const key of names) {
+    const name = PHOTO_FILES[key];
     const file = path.join(real, name);
     const st = await lstat(file).catch((err) => {
       throw new Error(`make-gofundme-cover: missing photo ${file} (${err.code})`);
@@ -625,9 +811,9 @@ export async function readPhotos(dir) {
 
 /**
  * Parses the CLI. Only --out <dir>, --scheme <id>, --set <name> and --photos <dir> are accepted. --set is scheme (the
- * default) or action; --photos is required for action and refused otherwise. Any other flag, a positional argument, a
- * repeated flag, an unknown id for the chosen set or a missing value is an error, so a typo cannot silently change
- * where files go or which graphics render.
+ * default), action or cover720; --photos is required for action, optional for cover720 and refused for scheme. Any other
+ * flag, a positional argument, a repeated flag, an unknown id for the chosen set or a missing value is an error, so a typo
+ * cannot silently change where files go or which graphics render.
  * @param {string[]} argv
  * @returns {{out?: string, scheme?: string, set?: string, photos?: string}}
  */
@@ -650,8 +836,8 @@ export function parseCoverArgs(argv) {
     throw new Error(`make-gofundme-cover: unknown set ${args.set} (one of ${Object.keys(SETS).join(', ')})`);
   }
   const set = args.set ?? 'scheme';
-  if (args.photos !== undefined && set !== 'action') {
-    throw new Error('make-gofundme-cover: --photos is only for --set action');
+  if (args.photos !== undefined && !['action', 'cover720'].includes(set)) {
+    throw new Error('make-gofundme-cover: --photos is only for --set action or cover720');
   }
   if (set === 'action' && args.photos === undefined) throw new Error('make-gofundme-cover: --set action needs --photos <dir>');
   if (args.scheme !== undefined) {
@@ -696,7 +882,11 @@ export async function renderGofundmeCover({ outDir, render = renderPage, set = '
   const items = schemes ?? SETS[set].items;
   const cap = SETS[set].cap;
   if (items.length > cap) throw new Error(`make-gofundme-cover: ${items.length} variants, the limit is ${cap} (1 cover + 5 extras)`);
-  const build = (dsp) => (set === 'action' ? buildActionCover(dsp, items, photos) : buildGofundmeCover(dsp, items));
+  const build = (dsp) => {
+    if (set === 'action') return buildActionCover(dsp, items, photos);
+    if (set === 'cover720') return buildCover720(dsp, items, photos);
+    return buildGofundmeCover(dsp, items);
+  };
   const served = build('.');
   const files = build(path.relative(outDir, await realpathOrCreate(outDir, DS_ROOT)).split(path.sep).join('/'));
   await mkdir(outDir, { recursive: true });
@@ -718,10 +908,14 @@ export async function renderGofundmeCover({ outDir, render = renderPage, set = '
         scale: COVER.scale,
         selector: '.ig-artboard',
         png: tmpPng,
+        ...(set === 'cover720' ? { requireFonts: COVER720_FONTS } : {}),
         assertions: async (pg) => {
           const problems = [
-            ...(await overflowProblems(pg)), ...(await safeZoneProblems(pg, g)), ...(await photoProblems(pg)),
+            ...(await overflowProblems(pg)), ...(await safeZoneProblems(pg, g)),
+            // A variant with no photo (cover720 type-only) has no image to check.
+            ...(g.photo === null ? [] : await photoProblems(pg)),
           ];
+          if (set === 'cover720') problems.push(...(await fontSizeProblems(pg, MIN_TEXT_CSS)));
           if (set === 'action') {
             const c = await contrastCheck(pg, COVER.scale);
             contrastRows = c.measured;
@@ -773,7 +967,10 @@ async function cli(argv) {
   const outDir = await resolveCoverOutDir(a.out);
   const items = SETS[set].items;
   const schemes = a.scheme ? items.filter((s) => s.id === a.scheme) : items;
-  const photos = set === 'action' ? await readPhotos(path.resolve(a.photos)) : undefined;
+  // action reads both photos. cover720 reads only the photos its chosen variants embed (church, for action-photo).
+  const needed = [...new Set(schemes.map((s) => s.photo))].filter((k) => k in PHOTO_FILES);
+  const photos = a.photos === undefined ? undefined
+    : await readPhotos(path.resolve(a.photos), set === 'action' ? undefined : needed);
   console.log(JSON.stringify(await renderGofundmeCover({ outDir, set, schemes, photos }), null, 2));
 }
 
