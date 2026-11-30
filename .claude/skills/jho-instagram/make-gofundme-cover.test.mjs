@@ -14,13 +14,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
 import {
-  buildGofundmeCover, COVER, GRAPHICS, HEADLINE, parseCoverArgs, PHOTO, photoProblems, PRESENTS,
-  refuseUnsafeTargets, renderGofundmeCover, resolveCoverOutDir, safeInset, SHARE, safeZoneProblems,
+  buildGofundmeCover, contrast, COVER, graphicName, GROUNDS, luminance, MAX_VARIANTS, parseCoverArgs, PHOTO,
+  photoProblems, PRESENTS, refuseUnsafeTargets, renderGofundmeCover, resolveCoverOutDir, SCHEMES, safeInset,
+  safeZoneProblems, schemeProblems, TOKEN_HEX, WORDMARK_COLORS,
 } from './make-gofundme-cover.mjs';
 
 const DSP = '../design-system';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 const DS_ROOT = path.join(REPO, 'design-system');
+const IDS = SCHEMES.map((s) => s.id);
 
 /**
  * The text a viewer sees: tags, <style> and attributes removed, character references decoded. esc() writes the
@@ -64,20 +66,31 @@ function stubDom(artRect, children) {
 }
 const fakePage = { evaluate: (fn, arg) => fn(arg) };
 
-test('two graphics at the exact sizes: 1280x720 cover and 1200x630 share', () => {
-  const out = buildGofundmeCover(DSP);
-  assert.deepEqual(out.map((g) => [g.name, g.outW, g.outH]), [
-    ['JHO_GoFundMe_Cover_1280x720', 1280, 720],
-    ['JHO_GoFundMe_Share_1200x630', 1200, 630],
-  ]);
+/** A fake renderer that writes a small file and reports the requested size. */
+function fakeRender(extra = {}) {
+  return async (o) => {
+    await writeFile(o.png, 'png');
+    return { png: { path: o.png, width: o.width, height: o.height, scale: 1 }, hosts: [], warnings: [], ...extra };
+  };
+}
+
+test('one size, 1280x720, for every scheme; at most six variants (1 cover + 5 extras)', () => {
+  assert.equal(MAX_VARIANTS, 6);
+  assert.ok(SCHEMES.length <= MAX_VARIANTS, `${SCHEMES.length} schemes, limit ${MAX_VARIANTS}`);
   assert.equal(COVER.outW, 1280);
-  assert.equal(SHARE.outH, 630);
+  assert.equal(COVER.outH, 720);
+  const out = buildGofundmeCover(DSP);
+  assert.deepEqual(out.map((g) => g.name), IDS.map((id) => `JHO_GoFundMe_Cover_${id}_1280x720`));
+  for (const g of out) assert.deepEqual([g.outW, g.outH], [1280, 720], g.name);
+  assert.equal(graphicName('paper'), 'JHO_GoFundMe_Cover_paper_1280x720');
 });
 
-test('the copy is the brief: presenter line, en-dash headline, and the sub with the goal', () => {
+test('the Share 1200x630 image is gone: no build, render or CLI path produces it', () => {
+  for (const g of buildGofundmeCover(DSP)) assert.doesNotMatch(g.name, /Share|1200x630/);
+});
+
+test('the copy is the brief in every scheme: presenter line, en-dash headline, sub with the goal', () => {
   assert.equal(PRESENTS, 'The Jackson Heights Beautification Group Presents');
-  assert.equal(HEADLINE, 'Support the 2026–2027 season');
-  assert.ok(HEADLINE.includes('–'), 'the season range uses an en dash');
   for (const g of buildGofundmeCover(DSP)) {
     const t = visibleText(g.html);
     assert.ok(t.includes('The Jackson Heights Beautification Group Presents'), g.name);
@@ -86,7 +99,7 @@ test('the copy is the brief: presenter line, en-dash headline, and the sub with 
   }
 });
 
-test('"Free Admission" is not on the image: design-system pairs it with the $20 donation, which does not fit a fundraiser', () => {
+test('"Free Admission" is not on any image: the design system pairs it with the $20 donation, which does not suit a fundraiser', () => {
   for (const g of buildGofundmeCover(DSP)) {
     assert.doesNotMatch(visibleText(g.html), /free|admission|suggested donation/i, g.name);
   }
@@ -116,9 +129,9 @@ test('the only photo is the approved ensemble photo; no individual headshot is u
   }
 });
 
-test('the photo is unstyled: no filter, blend, gradient, overlay or blur sits on it (design-system imagery and no-protection-gradient rules)', () => {
+test('the photo is unstyled: no filter, blend, gradient, overlay or blur on any scheme (no-protection-gradient rule)', () => {
   for (const g of buildGofundmeCover(DSP)) {
-    assert.doesNotMatch(g.html, /filter:|mix-blend|gradient|backdrop|opacity:0\.[0-7]/i, g.name);
+    assert.doesNotMatch(g.html, /filter:|mix-blend|gradient|backdrop|opacity:0\.[0-7]|rgba\(/i, g.name);
   }
 });
 
@@ -130,14 +143,83 @@ test('the wordmark is live type (x-import Wordmark), never an <img>, and the mos
   }
 });
 
-test('the safe inset is the central 85%: a 7.5% margin on each side', () => {
-  for (const g of GRAPHICS) {
-    const i = safeInset(g);
-    assert.equal(i.l, g.cssW * 0.075);
-    assert.equal(i.r, g.cssW * 0.075);
-    assert.equal(i.t, g.cssH * 0.075);
-    assert.equal(i.b, g.cssH * 0.075);
+test('the photo band is at the top in four schemes and at the bottom in paper-bottom', () => {
+  const html = Object.fromEntries(buildGofundmeCover(DSP).map((g) => [g.id, g.html]));
+  const photoAt = (h) => h.indexOf('<img data-frame');
+  const copyAt = (h) => h.indexOf('Beautification');
+  assert.ok(photoAt(html.paper) < copyAt(html.paper), 'paper: photo band before the copy');
+  assert.ok(photoAt(html['paper-bottom']) > copyAt(html['paper-bottom']), 'paper-bottom: photo band after the copy');
+  assert.match(html['paper-bottom'], /grid-template-rows:minmax\(0,1fr\) 360px/);
+  assert.match(html.paper, /grid-template-rows:360px minmax\(0,1fr\)/);
+});
+
+test('every scheme passes the contrast and token rules at build time', () => {
+  for (const s of SCHEMES) assert.deepEqual(schemeProblems(s), [], s.id);
+  assert.doesNotThrow(() => buildGofundmeCover(DSP));
+});
+
+test('scheme tokens are design-system tokens: each hex matches tokens/colors.css, and every scheme names only known tokens', async () => {
+  const css = await readFile(path.join(DS_ROOT, 'tokens', 'colors.css'), 'utf8');
+  for (const [name, hex] of Object.entries(TOKEN_HEX)) {
+    const m = css.match(new RegExp(`--jho-${name}:(#[0-9A-Fa-f]{6});`));
+    assert.ok(m, `--jho-${name} is in colors.css`);
+    assert.equal(m[1].toUpperCase(), hex.toUpperCase(), `--jho-${name} matches the token`);
   }
+  for (const s of SCHEMES) {
+    for (const role of ['ground', 'presenter', 'text', 'goal']) {
+      assert.ok(s[role] in TOKEN_HEX, `${s.id}.${role} = ${s[role]} is a token`);
+    }
+    assert.ok(GROUNDS.includes(s.ground), `${s.id} ground is an approved ground`);
+    assert.ok(WORDMARK_COLORS.includes(s.wordmark), `${s.id} wordmark is a Wordmark colourway`);
+  }
+});
+
+test('the schemes use only var(--jho-…) colours in the HTML: no hex literal and no rgba() reaches the page', () => {
+  for (const g of buildGofundmeCover(DSP)) {
+    assert.doesNotMatch(g.html, /#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b/, g.name);
+  }
+});
+
+test('contrast: body text 4.5:1 and large text or the wordmark 3:1, measured on the token hex values', () => {
+  for (const s of SCHEMES) {
+    const ground = TOKEN_HEX[s.ground];
+    assert.ok(contrast(TOKEN_HEX[s.presenter], ground) >= 4.5, `${s.id} presenter ${contrast(TOKEN_HEX[s.presenter], ground).toFixed(2)}`);
+    for (const role of ['text', 'goal', 'wordmark']) {
+      assert.ok(contrast(TOKEN_HEX[s[role]], ground) >= 3, `${s.id} ${role}`);
+    }
+  }
+});
+
+test('contrast arithmetic: black on white is 21:1 and the luminance of mid grey matches WCAG', () => {
+  assert.equal(Math.round(contrast('#000000', '#FFFFFF')), 21);
+  assert.ok(Math.abs(luminance('#808080') - 0.2158605) < 1e-6);
+});
+
+test('the refused tandoor ground fails: ink presenter on tandoor is below 4.5:1 and the scheme is refused', () => {
+  const tandoor = { id: 'tandoor-candidate', layout: 'band-top', ground: 'tandoor', presenter: 'ink', text: 'ink', goal: 'paper', wordmark: 'subway' };
+  const problems = schemeProblems(tandoor);
+  assert.ok(problems.some((p) => /ground tandoor is not an approved ground/.test(p)), problems.join('; '));
+  assert.ok(problems.some((p) => /presenter ink on tandoor is 4\.30:1, below 4\.5:1/.test(p)), problems.join('; '));
+  assert.throws(() => buildGofundmeCover(DSP, [tandoor]), /scheme tandoor-candidate refused/);
+});
+
+test('the refused teal (roosevelt) ground is not approved: the readme keeps Roosevelt to the mosaic', () => {
+  assert.ok(!GROUNDS.includes('roosevelt'));
+  const teal = { id: 'teal-candidate', ground: 'roosevelt', presenter: 'paper', text: 'paper', goal: 'saffron', wordmark: 'saffron' };
+  assert.ok(schemeProblems(teal).some((p) => /ground roosevelt is not an approved ground/.test(p)));
+});
+
+test('a scheme that names a non-token colour is refused', () => {
+  const bad = { id: 'bad', ground: 'paper', presenter: 'muted', text: 'ink', goal: '#E04B2A', wordmark: 'subway' };
+  assert.ok(schemeProblems(bad).some((p) => /goal #E04B2A is not a design-system token/.test(p)));
+});
+
+test('the 85% inset: a 7.5% margin on each side', () => {
+  const i = safeInset(COVER);
+  assert.equal(i.l, 1280 * 0.075);
+  assert.equal(i.r, 1280 * 0.075);
+  assert.equal(i.t, 720 * 0.075);
+  assert.equal(i.b, 720 * 0.075);
 });
 
 test('esc() is applied: a path with a quote is escaped in the HTML, not left raw', () => {
@@ -231,45 +313,83 @@ test('Playwright: a photo that does not load fails the render', async () => {
   }
 });
 
-test('resolveCoverOutDir: the default folder is inside pr/; a folder elsewhere in the repo is refused', async () => {
+test('resolveCoverOutDir: the default folder is inside pr/; a repo folder outside pr/ takes the pr branch and is refused', async () => {
   const inside = await resolveCoverOutDir(undefined);
   assert.equal(path.basename(inside), '20261201_GivingTuesday');
   assert.equal(path.basename(path.dirname(inside)), 'pr');
-  // A repo folder that is not under pr/ takes the pr/ branch and is refused there.
   await assert.rejects(resolveCoverOutDir(path.join(REPO, 'content')), /make-gofundme-cover: --out must be inside .*[\\/]pr, got .*[\\/]content/);
   await assert.rejects(resolveCoverOutDir(path.join(REPO, 'design-system', 'x')), /must not be inside design-system|must be inside/);
-  // Outside the repo is refused by the repo check, before the pr/ check.
   await assert.rejects(resolveCoverOutDir(os.tmpdir()), /must be inside/);
 });
 
-test('parseCoverArgs accepts only --out <dir>; any other flag or form is an error', () => {
+test('parseCoverArgs accepts only --out <dir> and --scheme <id>; any other flag or form is an error', () => {
   assert.deepEqual(parseCoverArgs([]), {});
   assert.deepEqual(parseCoverArgs(['--out', '/x/y']), { out: '/x/y' });
-  assert.throws(() => parseCoverArgs(['--foo']), /unknown argument --foo \(only --out/);
+  assert.deepEqual(parseCoverArgs(['--scheme', 'blue']), { scheme: 'blue' });
+  assert.deepEqual(parseCoverArgs(['--out', '/x', '--scheme', 'ink']), { out: '/x', scheme: 'ink' });
+  assert.throws(() => parseCoverArgs(['--foo']), /unknown argument --foo \(only --out <dir> and --scheme/);
   assert.throws(() => parseCoverArgs(['--url', 'https://x']), /unknown argument --url/);
   assert.throws(() => parseCoverArgs(['--allow-manage-url']), /unknown argument --allow-manage-url/);
   assert.throws(() => parseCoverArgs(['positional']), /unknown argument positional/);
-  assert.throws(() => parseCoverArgs(['--out']), /needs a folder path/);
-  assert.throws(() => parseCoverArgs(['--out', '--foo']), /needs a folder path/);
-  assert.throws(() => parseCoverArgs(['--out', 'a', '--out', 'b']), /more than once/);
+  assert.throws(() => parseCoverArgs(['--out']), /--out needs a value/);
+  assert.throws(() => parseCoverArgs(['--out', '--foo']), /--out needs a value/);
+  assert.throws(() => parseCoverArgs(['--out', 'a', '--out', 'b']), /--out given more than once/);
+  assert.throws(() => parseCoverArgs(['--scheme', 'tandoor']), /unknown scheme tandoor/);
+  assert.throws(() => parseCoverArgs(['--scheme', 'teal']), /unknown scheme teal/);
 });
 
-test('success: both pairs move into outDir, replacing earlier files, and no temp folder is left', async () => {
+test('success: all five pairs move into outDir, replacing earlier files, and no temp folder is left', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
   try {
-    await writeFile(path.join(dir, 'JHO_GoFundMe_Cover_1280x720.png'), 'OLD');
+    await writeFile(path.join(dir, graphicName('paper') + '.png'), 'OLD');
     const render = async (o) => {
       await writeFile(o.png, 'NEW');
       return { png: { width: o.width, height: o.height }, hosts: [], warnings: [] };
     };
     const results = await renderGofundmeCover({ outDir: dir, render });
-    assert.deepEqual(results.map((r) => r.size), ['1280x720', '1200x630']);
-    assert.equal(results[0].png, path.join(dir, 'JHO_GoFundMe_Cover_1280x720.png'));
-    assert.equal(await readFile(path.join(dir, 'JHO_GoFundMe_Cover_1280x720.png'), 'utf8'), 'NEW');
-    assert.deepEqual((await readdir(dir)).sort(), [
-      'JHO_GoFundMe_Cover_1280x720.html', 'JHO_GoFundMe_Cover_1280x720.png',
-      'JHO_GoFundMe_Share_1200x630.html', 'JHO_GoFundMe_Share_1200x630.png',
-    ]);
+    assert.deepEqual(results.map((r) => r.id), IDS);
+    assert.deepEqual(results.map((r) => r.size), IDS.map(() => '1280x720'));
+    assert.equal(results[0].png, path.join(dir, graphicName('paper') + '.png'));
+    assert.equal(await readFile(path.join(dir, graphicName('paper') + '.png'), 'utf8'), 'NEW');
+    const want = IDS.flatMap((id) => [graphicName(id) + '.html', graphicName(id) + '.png']).sort();
+    assert.deepEqual((await readdir(dir)).sort(), want);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('--scheme renders only the chosen scheme', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
+  try {
+    const results = await renderGofundmeCover({ outDir: dir, render: fakeRender(), schemes: SCHEMES.filter((s) => s.id === 'blue') });
+    assert.deepEqual(results.map((r) => r.id), ['blue']);
+    assert.deepEqual((await readdir(dir)).sort(), [graphicName('blue') + '.html', graphicName('blue') + '.png'].sort());
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('more than six variants is refused before any render', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
+  try {
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...SCHEMES[0], id: `s${i}` }));
+    let renders = 0;
+    await assert.rejects(renderGofundmeCover({ outDir: dir, schemes: seven, render: async () => { renders++; } }), /7 variants, the limit is 6/);
+    assert.equal(renders, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a PNG at or over 20 MB is refused, and nothing is moved into outDir', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
+  try {
+    const big = async (o) => {
+      await writeFile(o.png, Buffer.alloc(20 * 1024 * 1024));
+      return { png: { width: o.width, height: o.height }, hosts: [], warnings: [] };
+    };
+    await assert.rejects(renderGofundmeCover({ outDir: dir, render: big, schemes: [SCHEMES[0]] }), /over the 20 MB cover limit/);
+    assert.deepEqual(await readdir(dir), []);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -278,13 +398,12 @@ test('success: both pairs move into outDir, replacing earlier files, and no temp
 test('failure leaves earlier good output untouched and removes only the temp folder', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
   try {
-    const good = ['JHO_GoFundMe_Cover_1280x720.png', 'JHO_GoFundMe_Cover_1280x720.html',
-      'JHO_GoFundMe_Share_1200x630.png', 'JHO_GoFundMe_Share_1200x630.html'];
+    const good = IDS.flatMap((id) => [graphicName(id) + '.html', graphicName(id) + '.png']);
     for (const f of good) await writeFile(path.join(dir, f), 'GOOD ' + f);
     let n = 0;
     const render = async (o) => {
       n++;
-      if (n === 2) throw new Error('render checks failed: overflow');
+      if (n === 3) throw new Error('render checks failed: overflow');
       await writeFile(o.png, 'NEW');
       return { png: { width: o.width, height: o.height }, hosts: [], warnings: [] };
     };
@@ -296,17 +415,17 @@ test('failure leaves earlier good output untouched and removes only the temp fol
   }
 });
 
-test('a size mismatch, found after every render, also leaves earlier output untouched', async () => {
+test('a size mismatch, found after a render, also leaves earlier output untouched', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
   try {
-    await writeFile(path.join(dir, 'JHO_GoFundMe_Share_1200x630.png'), 'GOOD');
+    await writeFile(path.join(dir, graphicName('ink') + '.png'), 'GOOD');
     const render = async (o) => {
       await writeFile(o.png, 'NEW');
       return { png: { width: o.width - 1, height: o.height }, hosts: [], warnings: [] };
     };
-    await assert.rejects(renderGofundmeCover({ outDir: dir, render }), /expected 1280x720/);
-    assert.deepEqual(await readdir(dir), ['JHO_GoFundMe_Share_1200x630.png']);
-    assert.equal(await readFile(path.join(dir, 'JHO_GoFundMe_Share_1200x630.png'), 'utf8'), 'GOOD');
+    await assert.rejects(renderGofundmeCover({ outDir: dir, render, schemes: [SCHEMES[1]] }), /expected 1280x720/);
+    assert.deepEqual(await readdir(dir), [graphicName('ink') + '.png']);
+    assert.equal(await readFile(path.join(dir, graphicName('ink') + '.png'), 'utf8'), 'GOOD');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -318,15 +437,16 @@ test('a symlink at an output path is refused before any render, and its target i
   try {
     const target = path.join(elsewhere, 'victim.txt');
     await writeFile(target, 'TARGET');
-    const link = path.join(dir, 'JHO_GoFundMe_Share_1200x630.html');
+    const link = path.join(dir, graphicName('paper') + '.html');
     await symlink(target, link);
     let renders = 0;
     const render = async () => { renders++; throw new Error('should not render'); };
-    await assert.rejects(renderGofundmeCover({ outDir: dir, render }), /refusing to write .*Share_1200x630\.html: it is a symbolic link/);
+    await assert.rejects(renderGofundmeCover({ outDir: dir, render, schemes: [SCHEMES[0]] }),
+      new RegExp(`refusing to write .*${graphicName('paper')}\\.html: it is a symbolic link`));
     assert.equal(renders, 0, 'refused before rendering');
     assert.equal(await readFile(target, 'utf8'), 'TARGET');
     assert.equal(await readlink(link), target, 'the link is left as it was');
-    assert.deepEqual((await readdir(dir)).sort(), ['JHO_GoFundMe_Share_1200x630.html'], 'no temp folder left');
+    assert.deepEqual((await readdir(dir)).sort(), [graphicName('paper') + '.html'], 'no temp folder left');
   } finally {
     await rm(dir, { recursive: true, force: true });
     await rm(elsewhere, { recursive: true, force: true });
@@ -339,7 +459,6 @@ test('refuseUnsafeTargets: a missing path is fine, a symlink or a folder is refu
     await refuseUnsafeTargets([path.join(dir, 'absent.png')]);
     await symlink(dir, path.join(dir, 'link'));
     await assert.rejects(refuseUnsafeTargets([path.join(dir, 'link')]), /symbolic link/);
-    await rm(path.join(dir, 'folder'), { recursive: true, force: true });
     await mkdir(path.join(dir, 'folder'));
     await assert.rejects(refuseUnsafeTargets([path.join(dir, 'folder')]), /it is a folder/);
     assert.ok((await lstat(path.join(dir, 'folder'))).isDirectory());

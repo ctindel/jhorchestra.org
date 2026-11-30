@@ -138,35 +138,53 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
 - Tests: `node --test .claude/skills/jho-instagram/make-giving.test.mjs` (QR math, copy rules, injected renderer).
   Needs the same Playwright setup and network as the rest of this skill when you run the CLI.
 
-## GoFundMe cover and share image
+## GoFundMe cover
 
-`make-gofundme-cover.mjs` writes the campaign image for "Support the Jackson Heights Orchestra 2026–2027 season" into
-`pr/20261201_GivingTuesday/` (gitignored): `JHO_GoFundMe_Cover_1280x720` (16:9 landscape, used for the cover) and
-`JHO_GoFundMe_Share_1200x630` (link preview), each as PNG and standalone HTML.
+`make-gofundme-cover.mjs` writes the campaign cover for "Support the Jackson Heights Orchestra 2026–2027 season" into
+`pr/20261201_GivingTuesday/` (gitignored). There is one size, 1280x720 (16:9 landscape, used for the cover), in five colour
+schemes. Each is a PNG and a standalone HTML: `JHO_GoFundMe_Cover_<scheme>_1280x720`.
+
+| Scheme | Look | Notes |
+| --- | --- | --- |
+| `paper` | paper ground, ink headline, tandoor goal, subway wordmark | **Recommended cover.** Brand-led, highest contrast, full mosaic bar. |
+| `ink` | ink ground, paper text, saffron goal, cilantro wordmark | Second choice. |
+| `blue` | subway ground, paper text, saffron goal and wordmark | The mosaic bar's blue segment disappears on this ground. |
+| `saffron` | saffron ground, ink text | Stand-in for the refused tandoor ground. The bar's saffron segment disappears. |
+| `paper-bottom` | the paper scheme, photo band at the bottom | Same copy and photo, different order. |
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>]
+node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>]
 ```
 
-- **CLI.** Only `--out <dir>` is accepted. Any other flag, a positional argument, a repeated `--out` or a missing value is an error.
-  `--out` must resolve (through symlinks) to a folder inside `<repo>/pr/`.
-- **Look.** The Giving Tuesday paper variant: presenter line, live-type horizontal Wordmark, bar mosaic, headline and
-  sub. The top is a full-bleed band of `design-system/assets/photos/orchestra.jpg`, the approved ensemble photo, unstyled.
-  Type sits on the solid paper ground below it. No overlay, duotone or gradient is used, and the wordmark is never on the
-  photo (design-system readme: "no protection gradients", "never set on a busy photo"). The individual headshots are not used.
-- **Copy** is fixed in the script: presenter line, "Support the 2026–2027 season", "Help us reach $10,000". No QR, no URL,
-  no statistic, and no "Free Admission" line (the design system pairs it with the $20 suggested donation, which does not suit a fundraiser).
-- **Safe zone.** All text sits inside the central 85% (7.5% margin per side), so key content survives cropping on mobile,
-  desktop and in link previews. The check measures each line's glyph extent (a Range over its text), so a nowrap line
-  that runs past its box is caught. The photo band is full bleed and marked `data-frame`.
-- **Checks.** On every render: the overflow check from `make-instagram.mjs`, the glyph-measured 85% safe-zone check, and a
-  photo check (every image on the artboard must have `naturalWidth > 0`). Sizes are verified after render.
-- **Writes.** Both graphics render into a temp folder inside `--out`. Files move into place only after every render and check
-  passes. A failed run deletes its temp folder and leaves any earlier output untouched. Before writing, a symlink or folder
-  at an output path is refused.
-- Tests: `node --test .claude/skills/jho-instagram/make-gofundme-cover.test.mjs`. Most are unit tests (injected renderer,
-  stub DOM, temp folders). Two use a real Chromium render: a nowrap overflow is flagged, and a broken photo fails the render.
+- **CLI.** Only `--out <dir>` and `--scheme <id>` are accepted. `--scheme` takes one id from the table and defaults to all five.
+  Any other flag, a positional argument, a repeated flag or an unknown id is an error. `--out` must resolve (through symlinks)
+  to a folder inside `<repo>/pr/`.
+- **Limits.** GoFundMe takes one cover plus up to five extra photos, so the generator refuses more than six graphics. Each PNG
+  must be under 20 MB, and the generator checks this. Current PNGs are about 0.65 MB each.
+- **Colour.** Every colour is a design-system token (`design-system/tokens/colors.css`) used through `var(--jho-…)`. No hex
+  literal or rgba reaches the HTML. Each scheme is checked against WCAG 2.x contrast on the token hex values before it renders:
+  body text (the 15px presenter) needs 4.5:1, and the large headline and goal and the wordmark need 3:1. A scheme below its
+  minimum throws. Grounds are paper, ink, subway or saffron. Wordmark colours are the Wordmark component's documented colourways.
+- **Refused.** A tandoor ground: ink on tandoor is 4.30:1 and paper on tandoor 3.74:1, below 4.5:1 for the presenter. A roosevelt
+  (teal) ground: readme rule 3 says Roosevelt never appears alone, so it is mosaic-only.
+- **Look.** Presenter line, live-type horizontal Wordmark, bar mosaic, headline and sub. The photo is
+  `design-system/assets/photos/orchestra.jpg`, the approved ensemble photo, unstyled: a full-bleed band with the copy on a solid
+  ground beside it. No overlay, duotone or gradient, and the wordmark is never on the photo (design-system readme: "no protection
+  gradients", "never set on a busy photo"). The individual headshots are not used. A left-half photo crop was not made: a 640x720
+  portrait cut from the 2.8:1 panorama shows about a third of the ensemble.
+- **Copy** is fixed in the script: presenter line, "Support the 2026–2027 season", "Help us reach $10,000". No "Free Admission"
+  (the design system pairs it with the $20 suggested donation, which does not suit a fundraiser). No QR, no URL, no statistic.
+- **Safe zone.** All text sits inside the central 85% (7.5% margin per side), so key content survives cropping on mobile, desktop and
+  in link previews. The check measures each line's glyph extent (a Range over its text), so a nowrap line that runs past its box is
+  caught. The photo band is full bleed and marked `data-frame`.
+- **Checks.** On every render: the overflow check from `make-instagram.mjs`, the glyph-measured 85% safe-zone check, a photo check
+  (every image on the artboard must have `naturalWidth > 0`), the exact-size check, and the 20 MB check.
+- **Writes.** Graphics render into a temp folder inside `--out`. Files move into place only after every render and check passes. A
+  failed run deletes its temp folder and leaves any earlier output untouched. A symlink or folder at an output path is refused before
+  writing.
+- Tests: `node --test .claude/skills/jho-instagram/make-gofundme-cover.test.mjs`. Most are unit tests (injected renderer, stub DOM,
+  temp folders, scheme tokens and contrast). Two use a real Chromium render: a nowrap overflow is flagged, and a broken photo fails.
 
 ## Known quirks (found while building this)
 

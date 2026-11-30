@@ -1,33 +1,46 @@
 #!/usr/bin/env node
 /**
- * jho-instagram — GoFundMe campaign cover and link-preview image for "Support the Jackson Heights Orchestra 2026–2027 season".
+ * jho-instagram — GoFundMe campaign cover for "Support the Jackson Heights Orchestra 2026–2027 season".
  *
- *   JHO_GoFundMe_Cover_1280x720   16:9 landscape, used for the cover
- *   JHO_GoFundMe_Share_1200x630   link preview / social card
+ * One size only: 1280x720, 16:9 landscape, used for the cover. Five colour schemes (GoFundMe allows one cover plus
+ * five extra photos, so at most six graphics), each written as
+ *   JHO_GoFundMe_Cover_<scheme>_1280x720.png and .html
+ *   paper          paper ground, ink headline, tandoor goal, subway wordmark. RECOMMENDED COVER: brand-led, highest
+ *                  contrast, full mosaic bar visible
+ *   ink            ink ground, paper text, saffron (gold) goal, cilantro wordmark
+ *   blue           subway (brand blue) ground, paper text, saffron goal and wordmark. The mosaic bar's blue segment
+ *                  vanishes on this ground, so not recommended
+ *   saffron        saffron ground, ink text (stand-in for the refused tandoor ground). The mosaic bar's saffron
+ *                  segment vanishes on this ground, so not recommended
+ *   paper-bottom   the paper scheme with the photo band at the bottom
  *
- * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>]
- *   Only --out is accepted. --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored) and must resolve to a
- *   folder inside <repo>/pr/.
+ * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>]
+ *   Only --out and --scheme are accepted. --scheme takes one id above and defaults to all five.
+ *   --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored) and must resolve to a folder inside <repo>/pr/.
  *
- * Look: the Giving Tuesday paper variant (make-giving.mjs), using the same Wordmark, MosaicRule, fonts and colours.
- * Layout: a full-bleed band of the approved ensemble photo (design-system/assets/photos/orchestra.jpg), unstyled,
- * then the copy on a solid paper ground below it. No duotone, overlay or gradient sits under the type, and the
- * wordmark is never set on the photo (design-system/readme.md: "no protection gradients", "never set on a busy photo").
- * The individual headshots are not used.
+ * Colour: every colour is a design-system token (design-system/tokens/colors.css), used through var(--jho-…). No hex
+ * literal reaches the HTML. Each scheme is checked against WCAG 2.x contrast on the token hex values before it renders.
+ * Body text needs 4.5:1. Large text (the 56px headline, the 28px sub) and the wordmark need 3:1. A scheme that misses
+ * its minimum throws. Grounds are limited to paper, ink, subway and saffron, and wordmark colours to the Wordmark
+ * component's documented colourways.
+ * Refused: a tandoor ground (ink on tandoor is 4.30:1 and paper on tandoor 3.74:1, below 4.5 for the 15px presenter),
+ * and a roosevelt (teal) ground (readme: Jacaranda, Hibiscus and Roosevelt "never appear alone", so it is mosaic-only).
  *
- * Copy is fixed in this file, from design-system/CLAUDE.md and the campaign brief. No statistic, progress figure,
- * or claim is made. No QR code and no URL: the image lives on the GoFundMe page.
+ * Copy is fixed in this file, from design-system/CLAUDE.md and the campaign brief. No "Free Admission" line, no
+ * statistic, progress figure or claim, no QR code and no URL: the image lives on the GoFundMe page.
  *
- * Key content stays inside the central 85% of each frame, so it survives cropping on mobile, on desktop and in link
- * previews. The photo band is full bleed. Only text and rules are held to the 85% zone.
+ * Layout: a full-bleed band of the approved ensemble photo (design-system/assets/photos/orchestra.jpg), unstyled. The
+ * copy sits on the solid ground beside it. No overlay, duotone or gradient is ever on the photo, and the wordmark is
+ * never set on it (design-system/readme.md: "no protection gradients", "never set on a busy photo"). The individual
+ * headshots are not used. Key content stays inside the central 85% of the frame.
  *
  * Writes go to a temp folder inside the output folder. Files move into place only after every render and check has
- * passed. A failed run deletes its temp folder and leaves any earlier output untouched. A symlink at an output path
- * is refused.
+ * passed. A failed run deletes its temp folder and leaves any earlier output untouched. A symlink or folder at an
+ * output path is refused.
  *
  * Built on make-instagram.mjs (artboard, page, css, wordmark, mosaic, overflowProblems) and jho-render (renderPage).
  */
-import { lstat, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
@@ -53,20 +66,87 @@ export const PRESENTS = 'The Jackson Heights Beautification Group Presents';
 export const HEADLINE = 'Support the 2026–2027 season';
 export const SUB_LEAD = 'Help us reach ';
 
-/** Share of each side kept clear of key content (the central 85%, so a 7.5% margin on each side). */
+/** Fraction of each side kept clear of key content (the central 85%, so a 7.5% margin on each side). */
 export const SAFE_MARGIN = 0.075;
 
-/** The two graphics. bandH is the photo band height in CSS px (= output px); the copy block sits below it. */
-export const COVER = { name: 'JHO_GoFundMe_Cover_1280x720', cssW: 1280, cssH: 720, outW: 1280, outH: 720, bandH: 360 };
-export const SHARE = { name: 'JHO_GoFundMe_Share_1200x630', cssW: 1200, cssH: 630, outW: 1200, outH: 630, bandH: 290 };
-export const GRAPHICS = [COVER, SHARE];
+/** The one size. bandH is the photo band height in CSS px (= output px). */
+export const COVER = { cssW: 1280, cssH: 720, outW: 1280, outH: 720, bandH: 360 };
 
-const DISPLAY = 'var(--jho-font-display)';
-const TEXT = 'var(--jho-font-text)';
-/** Giving Tuesday paper variant (make-giving.mjs THEME.A). */
-const PAPER = { ground: 'var(--jho-paper)', text: 'var(--jho-ink)', muted: 'var(--jho-muted)', accent: 'var(--jho-tandoor)', wordmark: 'subway' };
-/** Mosaic bar width, CSS px. The bar geometry (4 px tall, 3 px gaps) is fixed by the design system. */
-const MOSAIC_W = 360;
+/** Design-system colour tokens used by the schemes, with their hex values from design-system/tokens/colors.css. */
+export const TOKEN_HEX = {
+  paper: '#FAF6EE',
+  ink: '#141A2A',
+  newsprint: '#F3ECDC',
+  muted: '#6A6555',
+  tandoor: '#E04B2A',
+  saffron: '#F2A93B',
+  cilantro: '#3A8F6B',
+  subway: '#2A5D8F',
+};
+/** Grounds a scheme may use. Roosevelt (teal) and Tandoor are not here; see the header. */
+export const GROUNDS = ['paper', 'ink', 'subway', 'saffron'];
+/** The Wordmark component's documented colourways (components/brand/Wordmark.d.ts). White is browser chrome only. */
+export const WORDMARK_COLORS = ['subway', 'tandoor', 'cilantro', 'saffron', 'black'];
+/** Minimum WCAG 2.x contrast per role. Presenter is 15px body text; the others are large (24px+) or a logo. */
+export const CONTRAST_MIN = { presenter: 4.5, text: 3, goal: 3, wordmark: 3 };
+
+/** GoFundMe allows one cover plus up to five extra photos, so at most six graphics. */
+export const MAX_VARIANTS = 6;
+/** GoFundMe cover photo limit: under 20 MB. Every PNG is checked against it. */
+export const MAX_BYTES = 20 * 1024 * 1024;
+
+/** The five schemes. Each names tokens only. The first is the recommended cover. */
+export const SCHEMES = [
+  { id: 'paper', layout: 'band-top', ground: 'paper', presenter: 'muted', text: 'ink', goal: 'tandoor', wordmark: 'subway' },
+  { id: 'ink', layout: 'band-top', ground: 'ink', presenter: 'newsprint', text: 'paper', goal: 'saffron', wordmark: 'cilantro' },
+  { id: 'blue', layout: 'band-top', ground: 'subway', presenter: 'paper', text: 'paper', goal: 'saffron', wordmark: 'saffron' },
+  { id: 'saffron', layout: 'band-top', ground: 'saffron', presenter: 'ink', text: 'ink', goal: 'ink', wordmark: 'subway' },
+  { id: 'paper-bottom', layout: 'band-bottom', ground: 'paper', presenter: 'muted', text: 'ink', goal: 'tandoor', wordmark: 'subway' },
+];
+
+/** WCAG 2.x relative luminance of a #RRGGBB colour. */
+export function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG 2.x contrast ratio of two #RRGGBB colours, 1 to 21. */
+export function contrast(a, b) {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/**
+ * Problems with a scheme: a ground or colour that is not allowed, a token that does not exist, or a role below its
+ * contrast minimum. Empty when the scheme may render.
+ * @param {{id?: string, ground: string, presenter: string, text: string, goal: string, wordmark: string}} s
+ * @returns {string[]}
+ */
+export function schemeProblems(s) {
+  const problems = [];
+  if (!GROUNDS.includes(s.ground)) {
+    problems.push(`ground ${s.ground} is not an approved ground (${GROUNDS.join(', ')})`);
+  }
+  if (!WORDMARK_COLORS.includes(s.wordmark)) {
+    problems.push(`wordmark ${s.wordmark} is not a Wordmark colourway (${WORDMARK_COLORS.join(', ')})`);
+  }
+  const ground = TOKEN_HEX[s.ground];
+  for (const role of Object.keys(CONTRAST_MIN)) {
+    const token = s[role];
+    if (!(token in TOKEN_HEX)) {
+      problems.push(`${role} ${token} is not a design-system token`);
+      continue;
+    }
+    if (!ground) continue;
+    const ratio = contrast(TOKEN_HEX[token], ground);
+    if (ratio < CONTRAST_MIN[role]) {
+      problems.push(`${role} ${token} on ${s.ground} is ${ratio.toFixed(2)}:1, below ${CONTRAST_MIN[role]}:1`);
+    }
+  }
+  return problems;
+}
 
 /** Inset of the 85% safe zone for a graphic, in its own CSS px. */
 export function safeInset(g) {
@@ -74,54 +154,71 @@ export function safeInset(g) {
 }
 
 /** Horizontal (one-line) Wordmark, live Playfair 900 type. Layout is on the wrapper, appearance on props. */
-function horizontalMark(height) {
-  return `<x-import component-from-global-scope="${NS}.Wordmark" orientation="horizontal" color="${PAPER.wordmark}" height="${height}"></x-import>`;
+function horizontalMark(s, height) {
+  return `<x-import component-from-global-scope="${NS}.Wordmark" orientation="horizontal" color="${s.wordmark}" height="${height}"></x-import>`;
 }
 
-/** Top block: the photo band. Full bleed, so it is marked data-frame and the safe-zone check skips it. */
-function photoBand(g, dsp) {
-  return `<div data-frame style="${css({ position: 'relative', height: g.bandH, overflow: 'hidden', display: 'block' })}">`
+/** The photo band. Full bleed, so it is marked data-frame and the safe-zone check skips it. */
+function photoBand(dsp) {
+  return `<div data-frame style="${css({ position: 'relative', height: COVER.bandH, overflow: 'hidden', display: 'block' })}">`
     + `<img data-frame src="${esc(`${dsp}/${PHOTO}`)}" alt="${esc(PHOTO_ALT)}" style="${css({ position: 'absolute', top: 0, left: 0,
         width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 10%', display: 'block' })}">`
     + `</div>`;
 }
 
 /**
- * Copy block: on the solid paper ground, below the band. Centred. Its box is the full width (data-frame), but every
- * line of text inside it is held to the 85% safe zone. The padding is that zone.
+ * Copy block: on the solid ground, beside the band. Centred. Its box is the full width (data-frame), but every line of
+ * text inside it is held to the 85% safe zone. The padding is that zone.
  */
-function copyBlock(g) {
-  const i = safeInset(g);
+function copyBlock(s) {
+  const i = safeInset(COVER);
+  const col = (t) => `var(--jho-${t})`;
   return `<div data-frame style="${css({ padding: `${i.t}px ${i.l}px ${i.b}px`, boxSizing: 'border-box', display: 'flex',
       flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center', minHeight: 0 })}">`
-    + `<div style="${css({ fontSize: 15, color: PAPER.muted, lineHeight: 1.3, fontWeight: 600, textTransform: 'uppercase',
+    + `<div style="${css({ fontSize: 15, color: col(s.presenter), lineHeight: 1.3, fontWeight: 600, textTransform: 'uppercase',
         letterSpacing: '0.23em', whiteSpace: 'nowrap' })}">${esc(PRESENTS)}</div>`
-    + `<div style="${css({ marginTop: 12, display: 'flex', justifyContent: 'center' })}">${horizontalMark(40)}</div>`
-    + `<div style="${css({ marginTop: 12, width: MOSAIC_W })}">${mosaic('bar')}</div>`
-    + `<div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 56, lineHeight: 1.04, letterSpacing: '-0.02em',
-        color: PAPER.text, marginTop: 16, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
-    + `<div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 28, lineHeight: 1.3, color: PAPER.text, marginTop: 10,
-        whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal', fontWeight: 900, color: PAPER.accent })}">${esc(GOAL)}</strong></div>`
+    + `<div style="${css({ marginTop: 12, display: 'flex', justifyContent: 'center' })}">${horizontalMark(s, 40)}</div>`
+    + `<div style="${css({ marginTop: 12, width: 360 })}">${mosaic('bar')}</div>`
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: 56, lineHeight: 1.04, letterSpacing: '-0.02em',
+        color: col(s.text), marginTop: 16, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontStyle: 'italic', fontSize: 28, lineHeight: 1.3, color: col(s.text),
+        marginTop: 10, whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal', fontWeight: 900, color: col(s.goal) })}">${esc(GOAL)}</strong></div>`
     + `</div>`;
 }
 
-/** Artboard: paper ground, band on top, copy block filling the rest. Export is flat (no radius, no shadow). */
-function artboardFor(g, dsp) {
-  return artboard({ cssW: g.cssW, cssH: g.cssH, outW: g.outW, outH: g.outH }, {
-    background: PAPER.ground, color: PAPER.text, fontFamily: TEXT, position: 'relative', overflow: 'hidden',
-    display: 'grid', gridTemplateRows: `${g.bandH}px minmax(0,1fr)`, boxSizing: 'border-box', padding: 0,
-  }, photoBand(g, dsp) + copyBlock(g));
+/** Artboard: ground, band and copy block in the scheme's order. Export is flat (no radius, no shadow). */
+function artboardFor(s, dsp) {
+  const top = s.layout === 'band-top';
+  const rows = top ? `${COVER.bandH}px minmax(0,1fr)` : `minmax(0,1fr) ${COVER.bandH}px`;
+  const inner = top ? photoBand(dsp) + copyBlock(s) : copyBlock(s) + photoBand(dsp);
+  return artboard({ cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.outW, outH: COVER.outH }, {
+    background: `var(--jho-${s.ground})`, color: `var(--jho-${s.text})`, fontFamily: 'var(--jho-font-text)', position: 'relative',
+    overflow: 'hidden', display: 'grid', gridTemplateRows: rows, boxSizing: 'border-box', padding: 0,
+  }, inner);
+}
+
+/** File stem for a scheme: JHO_GoFundMe_Cover_<scheme>_1280x720. */
+export function graphicName(id) {
+  return `JHO_GoFundMe_Cover_${id}_${COVER.outW}x${COVER.outH}`;
 }
 
 /**
- * The two graphics as standalone pages. Pure: no I/O.
+ * The graphics for the given schemes as standalone pages. Pure: no I/O. Throws if any scheme fails its contrast or
+ * colour rules, so a refused scheme never renders.
  * @param {string} dsp design-system path relative to the HTML's folder ('.' for the in-memory page)
- * @returns {Array<{name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string}>}
+ * @param {object[]} [schemes] defaults to every scheme
+ * @returns {Array<{id: string, name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string}>}
  */
-export function buildGofundmeCover(dsp) {
-  return GRAPHICS.map((g) => ({
-    name: g.name, cssW: g.cssW, cssH: g.cssH, outW: g.outW, outH: g.outH, inset: safeInset(g),
-    html: page(`GoFundMe ${g.name}`, dsp, artboardFor(g, dsp)),
+export function buildGofundmeCover(dsp, schemes = SCHEMES) {
+  for (const s of schemes) {
+    const problems = schemeProblems(s);
+    if (problems.length) {
+      throw new Error(`make-gofundme-cover: scheme ${s.id ?? '(unnamed)'} refused: ${problems.join('; ')}`);
+    }
+  }
+  return schemes.map((s) => ({
+    id: s.id, name: graphicName(s.id), cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.outW, outH: COVER.outH,
+    inset: safeInset(COVER), html: page(`GoFundMe cover ${s.id}`, dsp, artboardFor(s, dsp)),
   }));
 }
 
@@ -205,20 +302,28 @@ export async function resolveCoverOutDir(arg) {
 }
 
 /**
- * Parses the CLI. Only --out <dir> is accepted. Any other flag, a positional argument, a repeated --out or a missing
- * value is an error, so a typo cannot silently change where files go.
+ * Parses the CLI. Only --out <dir> and --scheme <id> are accepted. Any other flag, a positional argument, a repeated
+ * flag, an unknown scheme id or a missing value is an error, so a typo cannot silently change where files go or
+ * which schemes render.
  * @param {string[]} argv
- * @returns {{out?: string}}
+ * @returns {{out?: string, scheme?: string}}
  */
 export function parseCoverArgs(argv) {
   const args = {};
+  const ids = SCHEMES.map((s) => s.id);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a !== '--out') throw new Error(`make-gofundme-cover: unknown argument ${a} (only --out <dir> is accepted)`);
-    if (args.out !== undefined) throw new Error('make-gofundme-cover: --out given more than once');
+    if (a !== '--out' && a !== '--scheme') {
+      throw new Error(`make-gofundme-cover: unknown argument ${a} (only --out <dir> and --scheme <id> are accepted)`);
+    }
+    const key = a.slice(2);
+    if (args[key] !== undefined) throw new Error(`make-gofundme-cover: ${a} given more than once`);
     const v = argv[i + 1];
-    if (v === undefined || v.startsWith('--')) throw new Error('make-gofundme-cover: --out needs a folder path');
-    args.out = v;
+    if (v === undefined || v.startsWith('--')) throw new Error(`make-gofundme-cover: ${a} needs a value`);
+    if (key === 'scheme' && !ids.includes(v)) {
+      throw new Error(`make-gofundme-cover: unknown scheme ${v} (one of ${ids.join(', ')})`);
+    }
+    args[key] = v;
     i++;
   }
   return args;
@@ -244,19 +349,20 @@ export async function refuseUnsafeTargets(paths) {
 }
 
 /**
- * Renders both graphics into a temp folder inside outDir, then moves the four files into outDir. Nothing reaches outDir
+ * Renders the chosen schemes into a temp folder inside outDir, then moves the files into outDir. Nothing reaches outDir
  * until every render and check has passed. On any failure the temp folder is removed, so only temp files are deleted
  * and earlier output is untouched.
- * @param {{outDir: string, render?: typeof renderPage}} opts outDir is a real path already checked by resolveCoverOutDir
- * @returns {Promise<Array<{name: string, html: string, png: string, size: string, hosts: string[], warnings: string[]}>>}
+ * @param {{outDir: string, render?: typeof renderPage, schemes?: object[]}} opts outDir is a real path already checked
+ *   by resolveCoverOutDir
+ * @returns {Promise<Array<{id: string, name: string, html: string, png: string, size: string, bytes: number, hosts: string[], warnings: string[]}>>}
  */
-export async function renderGofundmeCover({ outDir, render = renderPage }) {
+export async function renderGofundmeCover({ outDir, render = renderPage, schemes = SCHEMES }) {
+  if (schemes.length > MAX_VARIANTS) throw new Error(`make-gofundme-cover: ${schemes.length} variants, the limit is ${MAX_VARIANTS} (1 cover + 5 extras)`);
+  const served = buildGofundmeCover('.', schemes);
+  const files = buildGofundmeCover(path.relative(outDir, await realpathOrCreate(outDir, DS_ROOT)).split(path.sep).join('/'), schemes);
   await mkdir(outDir, { recursive: true });
-  const finalPaths = GRAPHICS.flatMap((g) => [path.join(outDir, g.name + '.png'), path.join(outDir, g.name + '.html')]);
+  const finalPaths = served.flatMap((g) => [path.join(outDir, g.name + '.png'), path.join(outDir, g.name + '.html')]);
   await refuseUnsafeTargets(finalPaths);
-  const fileDsp = path.relative(outDir, await realpath(DS_ROOT)).split(path.sep).join('/');
-  const served = buildGofundmeCover('.');
-  const files = buildGofundmeCover(fileDsp);
   const tmp = await mkdtemp(path.join(outDir, '.gfm-cover-'));
   try {
     const results = [];
@@ -279,7 +385,9 @@ export async function renderGofundmeCover({ outDir, render = renderPage }) {
       if (r.png.width !== g.outW || r.png.height !== g.outH) {
         throw new Error(`${g.name}.png is ${r.png.width}x${r.png.height}, expected ${g.outW}x${g.outH}`);
       }
-      results.push({ name: g.name, size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings });
+      const bytes = (await stat(tmpPng)).size;
+      if (bytes >= MAX_BYTES) throw new Error(`${g.name}.png is ${bytes} bytes, over the 20 MB cover limit`);
+      results.push({ id: g.id, name: g.name, size: `${g.outW}x${g.outH}`, bytes, hosts: r.hosts, warnings: r.warnings });
     }
     // Exclusive create in the fresh temp folder: nothing is overwritten or followed while writing.
     for (const f of files) {
@@ -287,7 +395,7 @@ export async function renderGofundmeCover({ outDir, render = renderPage }) {
     }
     // Every check has passed. Re-check the targets, then move the files into place.
     await refuseUnsafeTargets(finalPaths);
-    for (const g of GRAPHICS) {
+    for (const g of served) {
       for (const ext of ['png', 'html']) {
         await rename(path.join(tmp, `${g.name}.${ext}`), path.join(outDir, `${g.name}.${ext}`));
       }
@@ -302,10 +410,20 @@ export async function renderGofundmeCover({ outDir, render = renderPage }) {
   }
 }
 
+/**
+ * The real path of outDir, when it exists, or of the design-system root relative to it. outDir may not exist yet on
+ * the first run, so the design-system path is resolved directly.
+ */
+async function realpathOrCreate(outDir, dsRoot) {
+  await mkdir(outDir, { recursive: true });
+  return realpath(dsRoot);
+}
+
 async function cli(argv) {
   const a = parseCoverArgs(argv);
   const outDir = await resolveCoverOutDir(a.out);
-  console.log(JSON.stringify(await renderGofundmeCover({ outDir }), null, 2));
+  const schemes = a.scheme ? SCHEMES.filter((s) => s.id === a.scheme) : SCHEMES;
+  console.log(JSON.stringify(await renderGofundmeCover({ outDir, schemes }), null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
