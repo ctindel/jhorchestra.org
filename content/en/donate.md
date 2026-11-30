@@ -14,9 +14,10 @@ As a subsidiary of the [Jackson Heights Beautification
 Group](https://www.jhbg.org/), a registered 501(c)(3) non-profit, all donations
 to the Jackson Heights Orchestra are tax deductible.
 
-To help sponsor our 2027 season:
+To help sponsor our 2026-2027 season:
 {{< rawhtml >}}
-<script type="module" src="https://donorbox.org/widgets.js" async></script><dbox-widget campaign="jackson-heights-orchestra-2027-crowdfunding-campaign" type="donation_form" enable-auto-scroll="true"></dbox-widget>
+<iframe src="https://www.gofundme.com/f/jhorchestra-20262027-season/widget/large" title="Support the Jackson Heights Orchestra 2026-2027 season on GoFundMe" width="100%" height="600" style="border:0; max-width:640px; display:block;" loading="lazy"></iframe>
+<p><a href="https://www.gofundme.com/f/jhorchestra-20262027-season">Donate on GoFundMe</a></p>
 {{< /rawhtml >}}
 
 Jackson Heights Orchestra concerts are made possible only with donations from
