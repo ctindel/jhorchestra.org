@@ -224,7 +224,10 @@ test('the generators take the campaign copy: a 2027-2028 run shows its own seaso
     assert.doesNotMatch(g.html, /2026/, `${g.key} has no 2026 text`);
   }
   assert.ok(giving[0].html.includes('Tuesday, November 30, 2027'), 'the Giving Tuesday day is the 2027 date');
-  assert.ok(giving[1].html.includes('Giving Tuesday · November 30, 2027'), 'the square-B date line is the 2027 date');
+  // The logo replaces the square-B kicker, so the date stands alone under it. With the logo off, the kicker is back.
+  assert.ok(giving[1].html.includes('November 30, 2027'), 'the square-B date line is the 2027 date');
+  const givingOff = buildGiving('../design-system', next.url, next, { logo: false });
+  assert.ok(givingOff[1].html.includes('Giving Tuesday · November 30, 2027'), 'with the logo off, the square-B kicker is the 2027 date');
   // The cover uses HTML-escaped text (the en dash is &#8211;), so check the escaped form.
   const covers = [
     ...buildGofundmeCover('../design-system', SCHEMES, next),

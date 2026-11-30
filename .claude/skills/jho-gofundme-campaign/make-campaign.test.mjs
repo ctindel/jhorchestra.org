@@ -43,10 +43,31 @@ function recorder() {
 }
 
 test('parseCampaignArgs: --data is required, flags are known, and a typo is refused rather than ignored', () => {
-  assert.deepEqual(parseCampaignArgs(['--data', 'c.json', '--dry-run']), { data: 'c.json', dryRun: true, allowUnconfirmedPhoto: false });
+  assert.deepEqual(parseCampaignArgs(['--data', 'c.json', '--dry-run']), { data: 'c.json', dryRun: true, allowUnconfirmedPhoto: false, noGtLogo: false });
   assert.throws(() => parseCampaignArgs(['--dry-run']), /--data <campaign file> is required/);
   assert.throws(() => parseCampaignArgs(['--data', 'c.json', '--dryrun']), /unknown argument --dryrun/);
   assert.throws(() => parseCampaignArgs(['--data', 'c.json', '--photos']), /--photos needs a value/);
+});
+
+test('the GivingTuesday logo is on by default and reaches make-giving; --no-gt-logo turns it off', async () => {
+  // Why: the logo is part of the Giving Tuesday set. The driver must pass the flag through, not drop it or invert it.
+  assert.equal(parseCampaignArgs(['--data', 'c.json']).noGtLogo, false);
+  assert.equal(parseCampaignArgs(['--data', 'c.json', '--no-gt-logo']).noGtLogo, true);
+  const base = await mkdtemp(path.join(os.tmpdir(), 'gfm-logo-flag-'));
+  const outDir = path.join(base, 'pr-out');
+  try {
+    await mkdir(outDir);
+    for (const [argv, expected] of [[[], true], [['--no-gt-logo'], false]]) {
+      const rec = recorder();
+      const deps = { ...rec.deps, loadCampaignFn: loadFrom(confirmed), resolveOut: async () => outDir,
+        renderCoverFn: async () => [], renderGivingFn: async (o) => { rec.calls.giving.push(o); return []; } };
+      await runCampaign({ ...parseCampaignArgs(['--data', EXAMPLE, ...argv]) }, deps);
+      assert.equal(rec.calls.giving.length, 1, 'the giving renderer ran once');
+      assert.equal(rec.calls.giving[0].logo, expected, `logo is ${expected} with ${argv.join(' ') || 'no flag'}`);
+    }
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });
 
 test('dry run: plans the outputs, reports the unconfirmed photo as a block, and renders nothing', async () => {

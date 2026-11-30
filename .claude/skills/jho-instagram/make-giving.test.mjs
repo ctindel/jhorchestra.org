@@ -6,16 +6,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  assertGivingDay, boundsProblems, buildGiving, checkGiveUrl, GIVE_LABEL, GIVE_URL, renderGiving, resolveGivingOutDir,
+  assertGivingDay, boundsProblems, buildGiving, checkGiveUrl, GIVE_LABEL, GIVE_URL, GT_HEART_NATIVE_W, GT_LOGO_FILES, GT_LOGO_NATIVE, inkPlan,
+  logoProblems, renderGiving, resolveGivingOutDir,
   STORY_BOTTOM_OUT, STORY_QR, STORY_SAFE_BOTTOM_OUT, STORY_SAFE_TOP_OUT,
 } from './make-giving.mjs';
-import { STORY } from './make-instagram.mjs';
+import { overflowProblems, STORY } from './make-instagram.mjs';
 import { encodeQr, formatBits, qrSvg, rsGenerator, rsRemainder } from './qr.mjs';
+import { renderPage } from '../jho-render/render.mjs';
+import { measureInk } from './ink.mjs';
+import { DEFAULT_COPY } from '../jho-gofundme-campaign/campaign.mjs';
 
 const DSP = '../design-system';
 /** The public campaign page. Expected to be the link to publish once the user confirms it. */
@@ -426,4 +431,296 @@ test('renderGiving stageDir: the files go to the staging folder, outDir gets not
   } finally {
     await rm(base, { recursive: true, force: true });
   }
+});
+
+/* ───────────────────────── GivingTuesday logo ───────────────────────── */
+
+const LOGO_DIR = path.join(REPO, 'design-system', 'assets', 'logos');
+/** The logo tag as the generator writes it (a void element, so no closing tag). */
+const LOGO_TAG = /<img data-gt-logo [^>]*>/;
+/**
+ * SHA-256 of each graphic's HTML with the logo off. These equal the HTML written before the logo work existed, so --no-gt-logo
+ * restores that output exactly. Any change to a no-logo layout fails here.
+ */
+const NO_LOGO_SHA256 = {
+  'A-1x1': '7848bff569d00b0fe38f630f3c7e53e886f9a3a4e305fc43b7715ed30d19592e',
+  'B-1x1': 'b80ceb253381c26f67b6dbb56d1bf595d730fa32b7de7a6b438ef19333260c87',
+  'A-9x16': '1673f2f11636a95fe17ac47256020e68fe7185486200581a8f6fb4873977818f',
+  'B-9x16': 'a95f5838d619a14e4d204fa6e44a5932ab820ab9b5dc2588024968f978b628a4',
+};
+
+/**
+ * Decodes an 8-bit RGBA, non-interlaced PNG (the GivingTuesday files) to raw pixels. Written here, not borrowed from the
+ * generator, so the artwork measurements are independent of the code under test.
+ * @param {Buffer} buf the file contents
+ * @returns {{w: number, h: number, data: Buffer}}
+ */
+function decodePngRgba(buf) {
+  let p = 8;
+  let w = 0;
+  let h = 0;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p);
+    const type = buf.toString('latin1', p + 4, p + 8);
+    const data = buf.subarray(p + 8, p + 8 + len);
+    if (type === 'IHDR') {
+      w = data.readUInt32BE(0);
+      h = data.readUInt32BE(4);
+      assert.deepEqual([data[8], data[9], data[10], data[11], data[12]], [8, 6, 0, 0, 0], '8-bit RGBA, no interlace');
+    }
+    if (type === 'IDAT') idat.push(data);
+    p += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = w * 4;
+  const out = Buffer.alloc(stride * h);
+  let prev = Buffer.alloc(stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const cur = out.subarray(y * stride, (y + 1) * stride);
+    for (let i = 0; i < stride; i++) {
+      const a = i >= 4 ? cur[i - 4] : 0;
+      const b = prev[i];
+      const c = i >= 4 ? prev[i - 4] : 0;
+      const x = line[i];
+      let v;
+      if (f === 0) v = x;
+      else if (f === 1) v = x + a;
+      else if (f === 2) v = x + b;
+      else if (f === 3) v = x + ((a + b) >> 1);
+      else if (f === 4) {
+        const pp = a + b - c;
+        const pa = Math.abs(pp - a);
+        const pb = Math.abs(pp - b);
+        const pc = Math.abs(pp - c);
+        v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+      } else throw new Error(`unknown PNG filter ${f}`);
+      cur[i] = v & 0xff;
+    }
+    prev = cur;
+  }
+  return { w, h, data: out };
+}
+
+/** The visible artwork: the inclusive pixel box of alpha >= 128. */
+function opaqueBox(img) {
+  let x0 = Infinity; let x1 = -1; let y0 = Infinity; let y1 = -1;
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      if (img.data[(y * img.w + x) * 4 + 3] < 128) continue;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** Most common opaque non-red colour (the lettering), and the bounding box and width of the red heart. */
+function logoStats(img) {
+  const counts = new Map();
+  let x0 = Infinity; let x1 = -1; let y0 = Infinity; let y1 = -1;
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      const i = (y * img.w + x) * 4;
+      if (img.data[i + 3] < 128) continue;
+      const [R, G, B] = [img.data[i], img.data[i + 1], img.data[i + 2]];
+      if (R > 150 && G < 110 && B < 110) {
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      } else {
+        const k = `${R},${G},${B}`;
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
+    }
+  }
+  let text = null; let best = 0;
+  for (const [k, v] of counts) if (v > best) { best = v; text = k.split(',').map(Number); }
+  return { text, heartW: x1 - x0 + 1, heartH: y1 - y0 + 1 };
+}
+
+/** WCAG contrast ratio between two sRGB triples. */
+function contrast(a, b) {
+  const lum = (c) => { const f = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const x = lum(a); const y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** A design-system colour token (hex) from tokens/colors.css, as RGB. */
+async function token(name) {
+  const css_ = await readFile(path.join(REPO, 'design-system', 'tokens', 'colors.css'), 'utf8');
+  const hex = css_.match(new RegExp(`--jho-${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+
+/** The visible artwork's box on the page, from the image box (viewport px = output px) and the file's artwork box. */
+function visibleBox(rect, art) {
+  const s = (rect.r - rect.l) / GT_LOGO_NATIVE.w;
+  return { l: rect.l + art.x0 * s, r: rect.l + (art.x1 + 1) * s, t: rect.t + art.y0 * s, b: rect.t + (art.y1 + 1) * s };
+}
+
+/** Real render of one served graphic with the same checks as renderGiving, plus the QR and sticker-zone overlap. */
+async function renderChecked(key, { mutate = (h) => h } = {}) {
+  const g = buildGiving('.', GIVE_URL, DEFAULT_COPY).find((s) => s.key === key);
+  const sized = buildGiving(DSP, GIVE_URL, DEFAULT_COPY).find((s) => s.key === key);
+  const art = GT_LOGO_FILES[sized.variant === 'A' ? 'color' : 'reverse'].art;
+  // renderPage needs a PNG or PDF target. The PNG goes to a throwaway folder under pr/ (gitignored), removed afterwards.
+  await mkdir(path.join(REPO, 'pr'), { recursive: true });
+  const work = await mkdtemp(path.join(REPO, 'pr', 'giving-logo-check-'));
+  const assertions = async (pg) => {
+    const box = await pg.evaluate(() => {
+      const rect = (el) => {
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { l: b.left, r: b.right, t: b.top, b: b.bottom };
+      };
+      const img = document.querySelector('img[data-gt-logo]');
+      // The QR tile is the box holding the QR svg, which is the svg's parent (the tile has no marker attribute).
+      const qr = document.querySelector('svg[shape-rendering="crispEdges"]');
+      return {
+        logo: rect(img),
+        naturalWidth: img ? img.naturalWidth : null,
+        qr: rect(qr && qr.parentElement),
+        sticker: rect(document.querySelector('[data-sticker-zone]')),
+      };
+    });
+    const apart = (a, b) => a.r <= b.l || a.l >= b.r || a.b <= b.t || a.t >= b.b;
+    const out = [...(await overflowProblems(pg)), ...(await boundsProblems(pg, sized)), ...(await logoProblems(pg, sized))];
+    // The guards: each element must exist, so a renamed attribute cannot make the overlap checks silently pass.
+    if (!box.logo) out.push('test: the logo element was not found');
+    if (box.naturalWidth !== GT_LOGO_NATIVE.w) out.push(`test: the logo naturalWidth is ${box.naturalWidth}, expected ${GT_LOGO_NATIVE.w}`);
+    if (!box.qr) out.push('test: the QR tile was not found');
+    if (key.endsWith('9x16') && !box.sticker) out.push('test: the sticker zone was not found on a story');
+    // The ink rhythm (inkProblems, inside logoProblems) is measured from the screenshot. Guard: every block in the plan has ink.
+    const ink = await measureInk(pg, inkPlan(key));
+    for (const [name, rows] of Object.entries(ink)) if (!rows) out.push(`test: ${name} has no ink`);
+    if (box.logo) {
+      const vis = visibleBox(box.logo, art);
+      if (box.qr && !apart(vis, box.qr)) out.push('the logo overlaps the QR');
+      if (box.sticker && !apart(vis, box.sticker)) out.push('the logo overlaps the Instagram sticker zone');
+    }
+    return out;
+  };
+  try {
+    return await renderPage({
+      root: path.join(REPO, 'design-system'), pagePath: `/${key}.html`, html: mutate(g.html), png: path.join(work, `${key}.png`),
+      width: sized.outW, height: sized.outH, viewport: { width: sized.outW, height: sized.outH }, scale: 1, selector: '.ig-artboard',
+      assertions,
+    });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+test('the two one-line logo files are the ones GivingTuesday supplied, unaltered (SHA-256 pinned, 2292 x 504 RGBA)', async () => {
+  // Why: the logo is GivingTuesday's trademark, used unaltered under their brand guidance. The bytes must be theirs.
+  for (const { file, sha256 } of Object.values(GT_LOGO_FILES)) {
+    const buf = await readFile(path.join(LOGO_DIR, file));
+    assert.equal(createHash('sha256').update(buf).digest('hex'), sha256, `${file} is unchanged`);
+    const img = decodePngRgba(buf);
+    assert.deepEqual([img.w, img.h], [GT_LOGO_NATIVE.w, GT_LOGO_NATIVE.h], `${file} is 2292 x 504`);
+  }
+});
+
+test('the heart is 221 px wide and the visible artwork is where GT_LOGO_FILES says, both measured from the pixels', async () => {
+  // Why: clear space is the heart width scaled to the display size, and the clearance is measured from the visible artwork.
+  // The constants must match the artwork, and the heart must be a plausible share of it.
+  for (const { file, art } of Object.values(GT_LOGO_FILES)) {
+    const img = decodePngRgba(await readFile(path.join(LOGO_DIR, file)));
+    const stats = logoStats(img);
+    assert.equal(stats.heartW, GT_HEART_NATIVE_W, `${file}: heart width`);
+    assert.ok(stats.heartW / GT_LOGO_NATIVE.w >= 0.05, `${file}: the heart is a plausible share of the logo`);
+    assert.deepEqual(opaqueBox(img), art, `${file}: visible artwork box`);
+  }
+});
+
+test('the lettering and heart keep contrast on their own ground: navy on paper, white on ink (text 4.5:1, heart 3:1)', async () => {
+  // Why: the colour file is for the paper graphics and the reverse file for the ink graphics. Each must read on the ground it is used on.
+  const paper = await token('paper');
+  const ink = await token('ink');
+  const colour = logoStats(decodePngRgba(await readFile(path.join(LOGO_DIR, GT_LOGO_FILES.color.file))));
+  const reverse = logoStats(decodePngRgba(await readFile(path.join(LOGO_DIR, GT_LOGO_FILES.reverse.file))));
+  assert.ok(contrast(colour.text, paper) >= 4.5, `navy on paper ${contrast(colour.text, paper).toFixed(2)}:1`);
+  assert.ok(contrast(reverse.text, ink) >= 4.5, `white on ink ${contrast(reverse.text, ink).toFixed(2)}:1`);
+  assert.ok(contrast([235, 28, 48], paper) >= 3, 'red heart on paper');
+  assert.ok(contrast([235, 28, 48], ink) >= 3, 'red heart on ink');
+});
+
+test('the colour logo is on the paper graphics (A), the reverse logo on the ink graphics (B), drawn unaltered, with no plate', () => {
+  // Why: the ground decides the version. The wrong version on a ground fails contrast (see the mutation test below).
+  for (const g of buildGiving(DSP)) {
+    const want = g.variant === 'A' ? GT_LOGO_FILES.color.file : GT_LOGO_FILES.reverse.file;
+    const tag = g.html.match(LOGO_TAG);
+    assert.ok(tag, `${g.key} has the logo`);
+    assert.ok(tag[0].includes(`src="${DSP}/assets/logos/${want}"`), `${g.key} uses ${want}`);
+    assert.doesNotMatch(tag[0], /filter|opacity|transform|rotate|object-fit|mix-blend|position:absolute/, `${g.key} leaves the logo unaltered and in the flow`);
+    assert.equal(g.html.match(/data-gt-logo/g).length, 1, `${g.key} carries exactly one logo`);
+    assert.doesNotMatch(g.html, /data-gt-plate/, `${g.key} has no plate`);
+  }
+});
+
+test('the logo is drawn at its 2292:504 aspect and never above native width, in every graphic', () => {
+  // Why: no distortion, and no upscaling. The display size is set in CSS px per artboard (zoomed to the output).
+  for (const g of buildGiving(DSP)) {
+    const tag = g.html.match(LOGO_TAG)[0];
+    const w = Number(tag.match(/width:([\d.]+)px/)[1]);
+    const h = Number(tag.match(/height:([\d.]+)px/)[1]);
+    assert.ok(Math.abs(h / w - GT_LOGO_NATIVE.h / GT_LOGO_NATIVE.w) < 0.002, `${g.key} aspect ${(h / w).toFixed(4)}`);
+    assert.ok(w * (g.outW / g.cssW) <= GT_LOGO_NATIVE.w + 0.01, `${g.key} is no wider than native`);
+  }
+});
+
+test('the logo is a hero: it replaces the redundant "Giving Tuesday" headline or kicker, and nothing else is removed', () => {
+  // Why: the logo says Giving Tuesday, so the text it replaces must go, or the graphic says it twice. Exactly one "Giving Tuesday"
+  // is removed per graphic (the title keeps its own copy in both cases).
+  const on = buildGiving(DSP, GIVE_URL, DEFAULT_COPY);
+  const off = buildGiving(DSP, GIVE_URL, DEFAULT_COPY, { logo: false });
+  for (let i = 0; i < 4; i++) {
+    const count = (html) => (html.match(/Giving Tuesday/g) || []).length;
+    assert.equal(count(on[i].html), count(off[i].html) - 1, `${on[i].key}: one "Giving Tuesday" text replaced by the logo`);
+  }
+});
+
+test('--no-gt-logo (logo: false): each graphic is byte-identical to the output before the logo work (pinned SHA-256)', () => {
+  // Why: the flag must bring back the original design exactly, so a reviewer can see the logo is the only change.
+  for (const g of buildGiving(DSP, GIVE_URL, DEFAULT_COPY, { logo: false })) {
+    assert.doesNotMatch(g.html, /data-gt-logo|GT_logo/, `${g.key} has no logo`);
+    assert.equal(createHash('sha256').update(g.html).digest('hex'), NO_LOGO_SHA256[g.key], `${g.key} matches the pre-logo HTML`);
+  }
+});
+
+test('renderGiving hands the logo flag to the renderer: on by default, off with logo: false', async () => {
+  // Why: the flag has to reach the page that is rendered, not only the in-memory builder.
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'giving-logo-'));
+  try {
+    const seen = { on: [], off: [] };
+    await renderGiving({ outDir: dir, url: GIVE_URL, render: async (o) => { seen.on.push(o.html); return fakeOk(o); } });
+    await renderGiving({ outDir: dir, url: GIVE_URL, logo: false, render: async (o) => { seen.off.push(o.html); return fakeOk(o); } });
+    assert.equal(seen.on.length, 4);
+    assert.ok(seen.on.every((h) => LOGO_TAG.test(h)), 'default renders carry the logo');
+    assert.ok(seen.off.every((h) => !/data-gt-logo/.test(h)), 'logo: false renders carry no logo');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the logo sits inside the safe zone, clear of the QR, the sticker zone and all text (real render, all four graphics)', async () => {
+  // Why: the QR must still scan and the sticker zone must stay empty. The render measures the real boxes, and the guards make
+  // sure each element was found, so a renamed attribute fails here instead of passing silently.
+  for (const key of ['A-1x1', 'B-1x1', 'A-9x16', 'B-9x16']) {
+    await renderChecked(key);
+  }
+});
+
+test('the render check is live: a logo moved onto text, or drawn in the wrong version for its ground, fails the render', async () => {
+  // Why: a check that cannot fail proves nothing. Both mutations must be refused by the real page check.
+  // Story B: the logo taken out of the flow and moved up onto the headline, so it overlaps text.
+  await assert.rejects(
+    renderChecked('B-9x16', { mutate: (h) => h.replace(LOGO_TAG, (tag) => tag.replace(/position:relative;top:-[\d.]+px/, 'position:absolute;left:0;top:300px')) }),
+    /px from the logo|overlaps|safe zone/,
+  );
+  // Square B (ink ground): the colour version (navy lettering) drawn on the ink, so the lettering is nearly invisible.
+  await assert.rejects(
+    renderChecked('B-1x1', { mutate: (h) => h.replace(GT_LOGO_FILES.reverse.file, GT_LOGO_FILES.color.file) }),
+    /contrast/,
+  );
 });

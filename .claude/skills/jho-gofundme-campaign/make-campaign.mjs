@@ -9,6 +9,7 @@
  *   --photos <dir>  a folder OUTSIDE the repo holding church.jpg, for the action-photo variants (cover720 and square). Without
  *                   it those variants are skipped and the report says so.
  *   --allow-unconfirmed-photo  renders even though photo.confirmed is false. Use only after the user has confirmed the photo.
+ *   --no-gt-logo    leaves the GivingTuesday logo off the Giving Tuesday graphics. The logo is on by default (passed to make-giving).
  *
  * Every set renders into one staging folder inside the output folder. Nothing is published until every set has rendered,
  * every square and Giving Tuesday PNG has decoded (macOS Vision, decode-qr.swift) to exactly the public link, and the
@@ -34,13 +35,14 @@ export { decodeQrPng, DECODE_SCRIPT, qrVerifyProblems } from './gate.mjs';
 
 /** Parses the driver's flags. Unknown flags throw, so a typo never runs a different job. */
 export function parseCampaignArgs(argv) {
-  const o = { dryRun: false, allowUnconfirmedPhoto: false };
+  const o = { dryRun: false, allowUnconfirmedPhoto: false, noGtLogo: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') { o.dryRun = true; continue; }
     if (a === '--allow-unconfirmed-photo') { o.allowUnconfirmedPhoto = true; continue; }
+    if (a === '--no-gt-logo') { o.noGtLogo = true; continue; }
     if (!['--data', '--photos', '--out'].includes(a)) {
-      throw new Error(`make-campaign: unknown argument ${a} (only --data, --dry-run, --photos, --out, --allow-unconfirmed-photo)`);
+      throw new Error(`make-campaign: unknown argument ${a} (only --data, --dry-run, --photos, --out, --allow-unconfirmed-photo, --no-gt-logo)`);
     }
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) throw new Error(`make-campaign: ${a} needs a value`);
@@ -149,7 +151,7 @@ export async function runCampaign(o, deps = {}) {
       schemes: SQUARE_VARIANTS.filter((v) => v.photo !== 'church' || photos),
       verify: (png) => qrGate(png),
     });
-    const giving = await renderGivingFn({ outDir, stageDir: stage, copy, url: copy.url, verify: (png) => qrGate(png) });
+    const giving = await renderGivingFn({ outDir, stageDir: stage, copy, url: copy.url, logo: !o.noGtLogo, verify: (png) => qrGate(png) });
     // Every set and every decode has passed. Only now does anything reach outDir.
     const published = await publishStage(stage, outDir);
     return {

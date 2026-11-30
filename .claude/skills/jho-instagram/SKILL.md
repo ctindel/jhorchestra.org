@@ -111,8 +111,32 @@ into `pr/20261201_GivingTuesday/` (gitignored): variant A (paper, "Giving Tuesda
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-node .claude/skills/jho-instagram/make-giving.mjs [--data <campaign.<season>.json>] [--out <dir>] [--url <https gofundme url>] [--allow-manage-url]
+node .claude/skills/jho-instagram/make-giving.mjs [--data <campaign.<season>.json>] [--out <dir>] [--url <https gofundme url>] [--allow-manage-url] [--no-gt-logo]
 ```
+
+- **GivingTuesday logo (hero).** The official GivingTuesday one-line logo is the hero of each graphic, on by default. It is
+  GivingTuesday's trademark, used unaltered under their brand guidance: no recolour, stretch, crop, rotation, effect or plate.
+  Two files, both 2292 x 504 RGBA from givingtuesday.org/logos: `design-system/assets/logos/GT_logo_oneline_color.png` (navy text,
+  red heart) on the paper graphics (variant A), and `GT_logo_oneline_reverse.png` (white text, red heart) on the ink graphics
+  (variant B). The version follows the ground, so the lettering keeps 4.5:1 contrast.
+  - **Squares:** the logo replaces the "Giving Tuesday" headline (A) or the kicker (B). Box 720 px wide, centred. The date and rule
+    (A) or date and headline (B) keep their places. The visible artwork is about 616 px wide, because of the file's transparent margins.
+  - **Stories:** the logo replaces the italic "Giving Tuesday" line (A) or the kicker (B), high in the middle block. Box 640 px wide,
+    centred. The visible artwork is about 550 px wide. The stack is wordmark, logo, date, then the headline (B) or the rule (A),
+    with the slack below it. The headline is 34 px on B and the goal 66 px on A, to fit under the logo.
+  - **Gaps are measured by ink, not boxes.** `ink.mjs` isolates each block (everything else made invisible), screenshots the
+    artboard and takes the first and last rows that differ from the ground. Ink gaps, out px: stories 62 (wordmark to logo, logo
+    to date, date to headline on B or to the rule on A); squares 70 (A: date to logo, logo to rule), 75 (B: mosaic to logo, logo to date).
+    The logo above and below must match within 2 px, and every gap must be at least the heart width (62 on stories, 69 on squares).
+    On stories the three gaps must match within 2 px. Square B's date and headline are a deliberate tight pair.
+  - **The 45–50 px target conflicts with clear space.** Clear space is the heart width, 62 px on stories and 69 px on squares
+    at these logo widths, so gaps of 45–50 px would sit inside the clear space the brief requires. The gaps are set to the floor.
+    A logo about 500 px wide would make the heart 48 px, and so allow 45–50 px gaps. That is a smaller logo.
+  - **`--no-gt-logo`** restores the original design exactly: each graphic is byte-identical to the HTML from before the logo work
+    (SHA-256 pinned in the tests). `make-campaign.mjs` passes the same flag through.
+  - **Checks:** the logo must load at 2292 x 504, not be distorted or upscaled, sit inside the safe zone, keep clear space, and have
+    lettering at 4.5:1 and heart at 3:1 on its ground. The logo above and below must match within 2 px. On stories, the three
+    rhythm gaps must match within 2 px. Problems are prefixed with the graphic name.
 
 - **Campaign data.** `--data` takes the season, goal, Giving Tuesday date and public link from a campaign file
   (`.claude/skills/jho-gofundme-campaign/`). Without it the 2026-2027 defaults are used and the output is byte-identical to before.
@@ -136,10 +160,12 @@ node .claude/skills/jho-instagram/make-giving.mjs [--data <campaign.<season>.jso
   It is drawn as SVG with a 4-module quiet zone on a paper plate, so it is dark on light on both grounds.
   Verified by decoding the rendered PNGs with macOS Vision (`VNDetectBarcodesRequest`), which returned the exact
   link for all four graphics. There is no decoder in the repo, so that check is manual. Repeat it after any change to the URL.
-- **Checks.** Every render runs the block-overflow check from `make-instagram.mjs` and a bounds check: all content must
-  sit inside the padding, and stories inside the 215 px top and 255 px bottom safe zones. Sizes are verified after render.
-- Tests: `node --test .claude/skills/jho-instagram/make-giving.test.mjs` (QR math, copy rules, injected renderer).
-  Needs the same Playwright setup and network as the rest of this skill when you run the CLI.
+- **Checks.** Every render runs the block-overflow check from `make-instagram.mjs`, a bounds check (all content must
+  sit inside the padding, and stories inside the 215 px top and 255 px bottom safe zones) and the logo check (`logoProblems`).
+  Sizes are verified after render.
+- Tests: `node --test .claude/skills/jho-instagram/make-giving.test.mjs` (QR math, copy rules, injected renderer, the logo's
+  file hash and placement, and a real-render test that a moved or low-contrast logo fails). Needs the same Playwright setup and
+  network as the rest of this skill when you run the CLI.
 
 ## GoFundMe cover
 
