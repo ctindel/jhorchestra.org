@@ -3,7 +3,7 @@
  * jho-instagram — Giving Tuesday graphics (Tuesday, December 1, 2026).
  *
  *   GivingTuesday-A  1:1  (700 CSS px artboard -> 1080x1080)  paper: "Giving Tuesday" + $10,000 goal
- *   GivingTuesday-B  1:1                                       ink:   "Help us reach $10,000 for the 2027 season"
+ *   GivingTuesday-B  1:1                                       ink:   "Help us reach $10,000 for the 2026–2027 season"
  *   GivingTuesday-A  9:16 (340 CSS px wide -> 1080x1920)        same ideas, key text inside the story safe zone
  *   GivingTuesday-B  9:16
  *
@@ -174,7 +174,7 @@ function squareA(t, url) {
   <div style="${css({ marginTop: 18, paddingTop: 14, borderTop: `2px solid ${t.rule}` })}">
     <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">Goal</div>
     <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 92, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 4 })}">${esc(GOAL)}</div>
-    <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, lineHeight: 1.3, color: t.muted, marginTop: 14, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2027 season.</div>
+    <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, lineHeight: 1.3, color: t.muted, marginTop: 14, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</div>
   </div>
 </div>
 ${footer(t, SQUARE_QR, url)}`;
@@ -190,7 +190,7 @@ function squareB(t, url) {
 </div>
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
   <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">Giving Tuesday · December 1, 2026</div>
-  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 52, lineHeight: 1.04, letterSpacing: '-0.02em', color: t.text, marginTop: 14 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2027 season</div>
+  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 52, lineHeight: 1.04, letterSpacing: '-0.02em', color: t.text, marginTop: 14 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2026–2027 season</div>
   <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, lineHeight: 1.3, color: t.muted, marginTop: 16, maxWidth: 480 })}">${esc(BRAND_LINE)}</div>
 </div>
 ${footer(t, SQUARE_QR, url)}`;
@@ -221,7 +221,7 @@ function storyA(t, url) {
   <div style="${css({ marginTop: 8, paddingTop: 6, borderTop: `1.5px solid ${t.rule}` })}">
     <div style="${css({ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em', color: t.accent })}">Goal</div>
     <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 46, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 2 })}">${esc(GOAL)}</div>
-    <p style="${css({ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.4, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2027 season.</p>
+    <p style="${css({ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.4, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</p>
   </div>
 </div>
 ${storyFooter(t, url)}`;
@@ -237,7 +237,7 @@ function storyB(t, url) {
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
   <div style="${css({ fontSize: 10, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em' })}">Giving Tuesday</div>
   <div style="${css({ fontSize: 14, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
-  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 30, lineHeight: 1.08, letterSpacing: '-0.02em', color: t.text, marginTop: 12 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2027 season</div>
+  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 30, lineHeight: 1.08, letterSpacing: '-0.02em', color: t.text, marginTop: 12 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2026–2027 season</div>
 </div>
 ${storyFooter(t, url)}`;
 }

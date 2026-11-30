@@ -107,7 +107,7 @@ uses the same validator (`validateConcert` from `make-poster.mjs`), so the same 
 
 Not from a concert JSON. `make-giving.mjs` writes four graphics for Giving Tuesday (Tuesday, December 1, 2026)
 into `pr/20261201_GivingTuesday/` (gitignored): variant A (paper, "Giving Tuesday" + $10,000 goal) and variant B
-(ink, "Help us reach $10,000 for the 2027 season"), each as 1080x1080 and 1080x1920. Every graphic has the QR code.
+(ink, "Help us reach $10,000 for the 2026–2027 season"), each as 1080x1080 and 1080x1920. Every graphic has the QR code.
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"

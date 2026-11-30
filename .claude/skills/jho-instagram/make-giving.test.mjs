@@ -207,7 +207,7 @@ test('four graphics at the exact output sizes, with the variant copy and no inve
   assert.equal(`${byKey['B-9x16'].outW}x${byKey['B-9x16'].outH}`, '1080x1920');
 
   assert.match(byKey['A-1x1'].html, /Giving Tuesday/);
-  assert.match(byKey['B-1x1'].html, /Help us reach <span[^>]*>\$10,000<\/span> for the 2027 season/);
+  assert.match(byKey['B-1x1'].html, /Help us reach <span[^>]*>\$10,000<\/span> for the 2026–2027 season/);
   for (const g of graphics) {
     assert.match(g.html, /The Jackson Heights Beautification Group Presents/i, `${g.key} carries the presenter line`);
     assert.match(g.html, /gofundme\.com/, `${g.key} shows the link text`);
