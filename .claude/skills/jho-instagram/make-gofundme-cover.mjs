@@ -18,8 +18,14 @@
  * screen, so it is upscaled 2x and soft. These are designed for that: every text element is at least MIN_TEXT_CSS (23)
  * px at the 1280 layout, so 13 px at 720. Only large text, no presenter line, no small goal line. See COVER720_VARIANTS.
  *
+ * Square set (--set square): 1080x1080 CSS layout at device scale 2, so 2160x2160 PNG, for members to share on social media
+ * and WhatsApp. Three variants (SQUARE_VARIANTS): photo-wordmark, type-only, action-photo. Each carries a QR code for the
+ * public campaign link (copy.url), with 'Scan to give' beside it and 'gofundme.com' under it. Text is 28 CSS px or more and
+ * inside the central 90%. The QR is never overlaid. The action-photo variant reads church.jpg from --photos. Decode check:
+ * make-campaign.mjs (decode-qr.swift).
+ *
  * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--data <campaign.<season>.json>] [--out <dir>] [--scheme <id>]
- *          [--set scheme|action|cover720] [--photos <dir>]
+ *          [--set scheme|action|cover720|square] [--photos <dir>]
  *   --data takes the season, goal and photo path from a campaign file (jho-gofundme-campaign). Without it the 2026-2027
  *   copy and photo (DEFAULT_COPY) are used, and the output is unchanged.
  *   --scheme takes one id of the chosen set and defaults to all of it. --set defaults to scheme (the five colour
@@ -64,7 +70,13 @@ import { esc } from '../jho-concert-poster/make-poster.mjs';
 import {
   artboard, css, isInside, mosaic, NS, overflowProblems, page, resolveOutDir,
 } from './make-instagram.mjs';
-import { copyFor, DEFAULT_COPY, loadCampaign } from '../jho-gofundme-campaign/campaign.mjs';
+import {
+  copyFor, DEFAULT_CAMPAIGN, DEFAULT_COPY, loadCampaign, publicUrlProblems, validateCampaign,
+} from '../jho-gofundme-campaign/campaign.mjs';
+import {
+  campaignPhotoProblems, decodeQrPng, photoConfirmProblems, qrVerifyProblems,
+} from '../jho-gofundme-campaign/gate.mjs';
+import { encodeQr, qrSvg, QR_QUIET } from './qr.mjs';
 
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(SKILL_DIR, '../../..');
@@ -87,9 +99,13 @@ export const HEADLINE_LINES = DEFAULT_COPY.headlineLines;
 
 /** Fraction of each side kept clear of key content (the central 85%, so a 7.5% margin on each side). */
 export const SAFE_MARGIN = 0.075;
+/** The square set keeps all text in the central 90% (a 5% margin on each side). */
+export const SQUARE_MARGIN = 0.05;
 
 /** The one size. bandH is the photo band height in CSS px (= output px). */
 export const COVER = { cssW: 1280, cssH: 720, scale: 2, outW: 2560, outH: 1440, bandH: 360 };
+/** The square set (--set square): 1080x1080 CSS layout at device scale 2, for social feed posts and WhatsApp. */
+export const SQUARE = { cssW: 1080, cssH: 1080, scale: 2, outW: 2160, outH: 2160 };
 
 /** Design-system colour tokens used by the schemes, with their hex values from design-system/tokens/colors.css. */
 export const TOKEN_HEX = {
@@ -200,13 +216,56 @@ export const COVER720_VARIANTS = [
 ];
 
 /**
+ * Minimum computed font-size, CSS px at the 1080 square layout, for every text element of the square set (and the wordmark
+ * height, which is its font-size). Checked on the rendered page (fontSizeProblems) and on the static variant rules.
+ */
+export const SQUARE_MIN_TEXT_CSS = 28;
+/** Size of the 'Scan to give' and 'gofundme.com' labels beside the QR, CSS px at the 1080 layout. */
+export const SQUARE_LABEL_PX = 28;
+/** Appended to a square font-size problem: 1080 px shown at a 390 pt phone width makes 28 px about 10 pt. */
+export const SQUARE_FONT_NOTE = '(shown on a 390 pt phone screen that is about 10 pt, too small to read in a feed or WhatsApp)';
+/** QR tile size, CSS px at the 1080 layout (the tile includes its 4-module quiet zone). 220 px is 440 output px. */
+export const SQUARE_QR_CSS = 220;
+/** The QR must be at least this many output px across, and at least this many output px per module. */
+export const QR_MIN_OUT_PX = 300;
+export const QR_MIN_PX_PER_MODULE = 4;
+/** Quiet zone, modules on each side, that qrSvg draws (its default). Counted in the module check. */
+export const QR_QUIET_MODULES = QR_QUIET;
+
+/**
+ * Square set (--set square). Social-share graphics for members to post (Instagram and Facebook feed, WhatsApp): 1:1, the QR
+ * encodes the public campaign link, and the text under it says gofundme.com. Not GoFundMe extras (those are 16:9).
+ *   photo-wordmark  'photo-band': the orchestra photo, a centre crop, over a paper block with the live wordmark, the bar,
+ *                   the 'Support the <season>' headline and the QR (Scan to give beside it). No goal line: no room at size.
+ *   type-only       'type': paper ground, no photo. Headline very large on two lines, the wordmark, the goal line and the QR.
+ *   action-photo    'photo-plate': the church action photo (--photos), full bleed, with a solid ink plate at the bottom
+ *                   holding the wordmark and headline on the left and the QR on the right, with 'Scan to give' above it.
+ * Every text colour is a token, checked at 4.5:1 against its solid ground. There is no text over a photo, so there is no
+ * pixel check. No presenter line: at 28 px it would take two lines, and the spec allows it to be omitted.
+ *   ground   the solid ground under the text (paper, or ink for the action plate)
+ *   colors   text, label (Scan to give and gofundme.com), goal, wordmark (a Wordmark colourway)
+ */
+export const SQUARE_VARIANTS = [
+  { id: 'photo-wordmark', layout: 'photo-band', photo: 'orchestra', pos: '50% 50%', bandH: 380, ground: 'paper',
+    colors: { text: 'ink', label: 'ink', wordmark: 'subway' },
+    wordmarkH: 64, headline: 80, bar: 360, qrPlace: 'beside' },
+  { id: 'type-only', layout: 'type', photo: null, ground: 'paper',
+    colors: { text: 'ink', label: 'ink', goal: 'subway', wordmark: 'subway' },
+    wordmarkH: 72, headline: 92, goalSize: 56, bar: 480, qrPlace: 'beside' },
+  { id: 'action-photo', layout: 'photo-plate', photo: 'church', pos: '80% 0%', ground: 'ink',
+    plate: { h: 470 }, colors: { text: 'paper', label: 'paper', wordmark: 'saffron' },
+    wordmarkH: 60, headline: 64, bar: 340, qrPlace: 'above' },
+];
+
+/**
  * The sets. scheme is the default (five colour schemes); action is the --set action exploration; cover720 is the 720 cover
- * set. Each has its own cap.
+ * set; square is the 1080 social set. Each has its own cap.
  */
 export const SETS = {
   scheme: { items: SCHEMES, cap: MAX_VARIANTS },
   action: { items: ACTION_VARIANTS, cap: MAX_VARIANTS },
   cover720: { items: COVER720_VARIANTS, cap: MAX_VARIANTS },
+  square: { items: SQUARE_VARIANTS, cap: MAX_VARIANTS },
 };
 
 /** Minimum pixel contrast, measured as the 10th percentile over the glyph box (WCAG 1.4.3 thresholds). */
@@ -264,9 +323,9 @@ export function schemeProblems(s) {
   return problems;
 }
 
-/** Inset of the 85% safe zone for a graphic, in its own CSS px. */
-export function safeInset(g) {
-  return { l: g.cssW * SAFE_MARGIN, r: g.cssW * SAFE_MARGIN, t: g.cssH * SAFE_MARGIN, b: g.cssH * SAFE_MARGIN };
+/** Inset of the safe zone for a graphic, in its own CSS px. Default: the 85% zone (SAFE_MARGIN). */
+export function safeInset(g, margin = SAFE_MARGIN) {
+  return { l: g.cssW * margin, r: g.cssW * margin, t: g.cssH * margin, b: g.cssH * margin };
 }
 
 /** Horizontal (one-line) Wordmark, live Playfair 900 type. Layout is on the wrapper, appearance on props. */
@@ -318,9 +377,67 @@ function artboardFor(s, dsp, copy = DEFAULT_COPY) {
  * and JHO_GoFundMe_Cover720_<id>_2560x1440 for the 720 cover set.
  */
 export function graphicName(id, set = 'scheme') {
+  if (set === 'square') return `JHO_GoFundMe_Square_${id}_${SQUARE.outW}x${SQUARE.outH}`;
   const kind = set === 'cover720' ? 'Cover720' : 'Cover';
   const prefix = set === 'action' ? 'action-' : '';
   return `JHO_GoFundMe_${kind}_${prefix}${id}_${COVER.outW}x${COVER.outH}`;
+}
+
+/**
+ * Problems with a square variant before it renders: layout, photo, ground, colourway, the contrast of every text colour on
+ * its solid ground (4.5:1, no large-text exemption, as the 720 set), and every text size and the wordmark height against
+ * SQUARE_MIN_TEXT_CSS. The rendered font sizes are checked again on the page.
+ * @param {object} v one of SQUARE_VARIANTS
+ * @returns {string[]}
+ */
+export function squareProblems(v) {
+  const problems = [];
+  if (!['photo-band', 'type', 'photo-plate'].includes(v.layout)) {
+    problems.push(`layout ${v.layout} is not photo-band, type or photo-plate`);
+  }
+  if (![null, 'orchestra', 'church'].includes(v.photo)) problems.push(`photo ${v.photo} is not orchestra, church or none`);
+  if (!GROUNDS.includes(v.ground)) problems.push(`ground ${v.ground} is not an approved ground (${GROUNDS.join(', ')})`);
+  if (!WORDMARK_COLORS.includes(v.colors.wordmark)) problems.push(`wordmark ${v.colors.wordmark} is not a Wordmark colourway`);
+  for (const [role, token] of Object.entries(v.colors)) {
+    if (!(token in TOKEN_HEX)) {
+      problems.push(`${role} ${token} is not a design-system token`);
+      continue;
+    }
+    if (!TOKEN_HEX[v.ground]) continue;
+    const ratio = contrast(TOKEN_HEX[token], TOKEN_HEX[v.ground]);
+    if (ratio < CONTRAST_720_MIN) problems.push(`${role} ${token} on ${v.ground} is ${ratio.toFixed(2)}:1, below ${CONTRAST_720_MIN}:1`);
+  }
+  for (const key of ['wordmarkH', 'headline', 'goalSize']) {
+    if (v[key] !== undefined && v[key] < SQUARE_MIN_TEXT_CSS) {
+      problems.push(`${key} ${v[key]}px is below the ${SQUARE_MIN_TEXT_CSS}px minimum`);
+    }
+  }
+  if (SQUARE_LABEL_PX < SQUARE_MIN_TEXT_CSS) problems.push(`label ${SQUARE_LABEL_PX}px is below the ${SQUARE_MIN_TEXT_CSS}px minimum`);
+  if (v.qrPlace !== 'beside' && v.qrPlace !== 'above') problems.push(`qrPlace ${v.qrPlace} is not beside or above`);
+  return problems;
+}
+
+/**
+ * Problems with the QR for a link: the link must pass the campaign's public-link rules, the code must fit the version 1 to 6
+ * encoder, and the tile must be at least QR_MIN_OUT_PX output px across and QR_MIN_PX_PER_MODULE output px per module
+ * (quiet zone included, since the tile draws it).
+ * @param {string} url
+ * @returns {string[]}
+ */
+export function qrProblems(url) {
+  const problems = publicUrlProblems(url);
+  if (problems.length) return problems;
+  let size;
+  try {
+    size = encodeQr(url).size;
+  } catch (e) {
+    return [`QR cannot encode the link: ${e.message}`];
+  }
+  const outPx = SQUARE_QR_CSS * SQUARE.scale;
+  const perModule = outPx / (size + 2 * QR_QUIET_MODULES);
+  if (outPx < QR_MIN_OUT_PX) problems.push(`QR is ${outPx} output px, below ${QR_MIN_OUT_PX}`);
+  if (perModule < QR_MIN_PX_PER_MODULE) problems.push(`QR is ${perModule.toFixed(2)} output px per module, below ${QR_MIN_PX_PER_MODULE}`);
+  return problems;
 }
 
 /**
@@ -543,15 +660,188 @@ export function buildCover720(dsp, variants, photos, copy = DEFAULT_COPY) {
   }));
 }
 
+/* Square set markup. Built from SQUARE_VARIANTS only: the photo, its band or plate, the copy and the QR block. */
+
+/** A QR tile for a link: ink modules on a paper tile with its quiet zone (qrSvg draws both), so it scans on any ground. */
+function squareQrTile(url) {
+  return `<div data-qr style="${css({ width: SQUARE_QR_CSS, height: SQUARE_QR_CSS, lineHeight: 0, flexShrink: 0 })}">`
+    + qrSvg(url, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)', quiet: QR_QUIET_MODULES, style: 'width:100%;height:100%' })
+    + `</div>`;
+}
+
+/** A label beside or under the QR: Inter 600 at SQUARE_LABEL_PX, nowrap, the text exactly as given. */
+function squareLabel(text, color) {
+  return `<div style="${css({ fontFamily: 'var(--jho-font-text)', fontWeight: 600, fontSize: SQUARE_LABEL_PX, lineHeight: 1.2,
+    color: `var(--jho-${color})`, whiteSpace: 'nowrap' })}">${esc(text)}</div>`;
+}
+
 /**
- * Font-size check for the 720 set, run on the rendered page. Every element with its own text must compute to at least
- * minPx CSS px (the artboard is at 1x zoom, so computed px are the 1280 layout). At 720 wide the text is then 13 px or more.
+ * The QR block. 'beside': 'Scan to give' on the left, the QR with 'gofundme.com' under it on the right. 'above': 'Scan to
+ * give' over the QR, with 'gofundme.com' under it (for a narrow column).
+ */
+function squareQrBlock(v, url) {
+  const site = squareLabel('gofundme.com', v.colors.label);
+  if (v.qrPlace === 'above') {
+    return `<div style="${css({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 })}">`
+      + squareLabel('Scan to give', v.colors.label) + squareQrTile(url) + site + `</div>`;
+  }
+  return `<div style="${css({ display: 'flex', alignItems: 'center', gap: 24 })}">`
+    + squareLabel('Scan to give', v.colors.label)
+    + `<div style="${css({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 })}">`
+    + squareQrTile(url) + site + `</div></div>`;
+}
+
+/** The square wordmark, live type, horizontal: font-size equals the height. */
+function squareWordmark(v) {
+  return `<div style="${css({ display: 'flex' })}">${markTag('horizontal', v.colors.wordmark, v.wordmarkH)}</div>`;
+}
+
+/** Headline on two lines, the same break as the 720 set (copy.headlineLines), nowrap, Playfair 900. */
+function squareHeadline(v, copy, { color, marginTop }) {
+  return `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1.02,
+    letterSpacing: '-0.02em', color: `var(--jho-${color})`, marginTop, whiteSpace: 'nowrap' })}">`
+    + `${esc(copy.headlineLines[0])}<br>${esc(copy.headlineLines[1])}</div>`;
+}
+
+/** photo-band: the orchestra photo across the top (centre crop), then the paper block with the wordmark, bar, headline and QR. */
+function squarePhotoBandHtml(v, src, copy, url) {
+  const i = safeInset(SQUARE, SQUARE_MARGIN);
+  return `<div data-frame style="${css({ position: 'absolute', left: 0, top: 0, width: '100%', height: v.bandH, overflow: 'hidden' })}">`
+    + `<img data-frame src="${esc(src)}" alt="${esc(PHOTO_ALT)}" style="${css({ position: 'absolute', top: 0, left: 0, width: '100%',
+        height: '100%', objectFit: 'cover', objectPosition: v.pos, display: 'block' })}"></div>`
+    + `<div data-frame style="${css({ position: 'absolute', left: 0, right: 0, top: v.bandH, bottom: 0, background: `var(--jho-${v.ground})`,
+        padding: `${i.t}px ${i.r}px ${i.b}px ${i.l}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+        justifyContent: 'center', alignItems: 'center', textAlign: 'center' })}">`
+    + squareWordmark(v)
+    + `<div style="${css({ marginTop: 14, width: v.bar })}">${mosaic('bar')}</div>`
+    + squareHeadline(v, copy, { color: v.colors.text, marginTop: 22 })
+    + `<div style="${css({ marginTop: 28 })}">${squareQrBlock(v, url)}</div>`
+    + `</div>`;
+}
+
+/** type: paper ground, no photo. Wordmark, bar, the headline on two lines, the goal, then the QR block. Left aligned. */
+function squareTypeHtml(v, copy, url) {
+  const i = safeInset(SQUARE, SQUARE_MARGIN);
+  return `<div data-frame style="${css({ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%',
+      padding: `${i.t}px ${i.r}px ${i.b}px ${i.l}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+      justifyContent: 'center', alignItems: 'flex-start', textAlign: 'left', background: `var(--jho-${v.ground})` })}">`
+    + squareWordmark(v)
+    + `<div style="${css({ marginTop: 22, width: v.bar })}">${mosaic('bar')}</div>`
+    + squareHeadline(v, copy, { color: v.colors.text, marginTop: 28 })
+    + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontStyle: 'italic', fontSize: v.goalSize, lineHeight: 1.3,
+        color: `var(--jho-${v.colors.text})`, marginTop: 18, whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}`
+    + `<strong style="${css({ fontStyle: 'normal', fontWeight: 900, color: `var(--jho-${v.colors.goal})` })}">${esc(copy.goal)}</strong></div>`
+    + `<div style="${css({ marginTop: 36 })}">${squareQrBlock(v, url)}</div>`
+    + `</div>`;
+}
+
+/**
+ * photo-plate: the church photo full bleed (conductor kept in frame by the 80% object-position), then a solid ink plate across
+ * the bottom with the wordmark, bar and headline on the left, and the QR on the right.
+ */
+function squarePhotoPlateHtml(v, src, copy, url) {
+  const i = safeInset(SQUARE, SQUARE_MARGIN);
+  return actionPhotoHtml(src, v.pos)
+    + `<div data-frame style="${css({ position: 'absolute', left: 0, right: 0, bottom: 0, height: v.plate.h, background: `var(--jho-${v.ground})`,
+        padding: `${i.t}px ${i.r}px ${i.b}px ${i.l}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'row',
+        justifyContent: 'space-between', alignItems: 'center' })}">`
+    + `<div style="${css({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', minWidth: 0 })}">`
+    + squareWordmark(v)
+    + `<div style="${css({ marginTop: 14, width: v.bar })}">${mosaic('bar')}</div>`
+    + squareHeadline(v, copy, { color: v.colors.text, marginTop: 18 })
+    + `</div>`
+    + squareQrBlock(v, url)
+    + `</div>`;
+}
+
+/** One square variant as an artboard. Export is flat (no radius, no shadow). */
+function squareArtboard(v, dsp, photos, copy, url) {
+  const src = v.photo === 'church' ? photos.church : v.photo === 'orchestra' ? `${dsp}/${copy.photo}` : null;
+  const inner = v.layout === 'type' ? squareTypeHtml(v, copy, url)
+    : v.layout === 'photo-band' ? squarePhotoBandHtml(v, src, copy, url)
+      : squarePhotoPlateHtml(v, src, copy, url);
+  return artboard({ cssW: SQUARE.cssW, cssH: SQUARE.cssH, outW: SQUARE.cssW, outH: SQUARE.cssH }, {
+    background: `var(--jho-${v.ground})`, color: `var(--jho-${v.colors.text})`, fontFamily: 'var(--jho-font-text)',
+    position: 'relative', overflow: 'hidden', boxSizing: 'border-box', padding: 0,
+  }, inner);
+}
+
+/**
+ * The square graphics as standalone pages. Pure: no I/O. The QR encodes copy.url (the campaign's public link), checked by
+ * qrProblems. Throws if a variant or the QR fails its static rules, or needs the church photo and none was read.
+ * @param {string} dsp design-system path relative to the HTML's folder ('.' for the in-memory page)
+ * @param {object[]} variants
+ * @param {{church?: string}} [photos] data URI of church.jpg, from readPhotos(dir, ['church'])
+ * @param {object} [copy] from copyFor(campaign)
+ * @returns {Array<{id: string, name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string, photo: string | null}>}
+ */
+export function buildSquare(dsp, variants, photos, copy = DEFAULT_COPY) {
+  for (const v of variants) {
+    const problems = [...squareProblems(v), ...qrProblems(copy.url)];
+    if (problems.length) throw new Error(`make-gofundme-cover: square ${v.id} refused: ${problems.join('; ')}`);
+    if (v.photo === 'church' && !photos?.church) {
+      throw new Error(`make-gofundme-cover: square ${v.id} needs the church photo (--photos <dir> with church.jpg)`);
+    }
+  }
+  return variants.map((v) => ({
+    id: v.id, name: graphicName(v.id, 'square'), cssW: SQUARE.cssW, cssH: SQUARE.cssH, outW: SQUARE.outW, outH: SQUARE.outH,
+    inset: safeInset(SQUARE, SQUARE_MARGIN), photo: v.photo, wordmarkH: v.wordmarkH,
+    html: page(`GoFundMe square ${v.id}`, dsp, squareArtboard(v, dsp, photos, copy, copy.url)),
+  }));
+}
+
+/**
+ * The Wordmark on the rendered page, measured. It is light DOM (no shadow root): a span[role=img] labelled with the name, whose
+ * text sits in child spans that inherit its font-size. This reads the computed font-size of that host and of each text span
+ * inside it. Nothing is estimated from the markup.
+ * @param {import('playwright').Page} pg
+ * @returns {Promise<Array<{label: string, hostPx: number, spanPx: number[]}>>} one entry per wordmark on the artboard
+ */
+export async function measureWordmarks(pg) {
+  return pg.evaluate(() => {
+    const hosts = [...document.querySelectorAll('.ig-artboard [role="img"][aria-label]')]
+      .filter((el) => /Jackson Heights Orchestra/.test(el.getAttribute('aria-label')));
+    return hosts.map((el) => {
+      const textSpans = [...el.querySelectorAll('span')].filter((sp) => [...sp.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()));
+      return {
+        label: el.getAttribute('aria-label'),
+        hostPx: parseFloat(getComputedStyle(el).fontSize),
+        spanPx: textSpans.map((sp) => parseFloat(getComputedStyle(sp).fontSize)),
+      };
+    });
+  });
+}
+
+/**
+ * The wordmark check for a square graphic: at least one wordmark, and the host and every text span of each one compute to the
+ * declared height (font-size is the height for the horizontal lockup), which is also at least SQUARE_MIN_TEXT_CSS.
+ * @param {import('playwright').Page} pg
+ * @param {number} expectPx the variant's wordmarkH
+ * @returns {Promise<string[]>} problems (empty when the measured wordmark is the declared size)
+ */
+export async function wordmarkProblems(pg, expectPx) {
+  const marks = await measureWordmarks(pg);
+  if (!marks.length) return ['no wordmark on the page'];
+  const problems = [];
+  for (const m of marks) {
+    for (const px of [m.hostPx, ...m.spanPx]) {
+      if (Math.abs(px - expectPx) > 0.5) problems.push(`wordmark "${m.label}" renders at ${px}px, declared ${expectPx}px`);
+      if (px < SQUARE_MIN_TEXT_CSS) problems.push(`wordmark "${m.label}" renders at ${px}px, below the ${SQUARE_MIN_TEXT_CSS}px minimum`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Font-size check, run on the rendered page. Every element with its own text must compute to at least minPx CSS px (the
+ * artboard is at 1x zoom, so computed px are the layout's CSS px). The note says what the size means on the shown graphic.
  * @param {import('playwright').Page} pg
  * @param {number} minPx
+ * @param {string} [note] appended to each problem
  * @returns {Promise<string[]>} problems (empty when every text element is large enough)
  */
-export async function fontSizeProblems(pg, minPx) {
-  return pg.evaluate((min) => {
+export async function fontSizeProblems(pg, minPx, note = '(at 720 wide that is under 13px, too small for the GoFundMe cover)') {
+  return pg.evaluate(({ min, note }) => {
     const art = document.querySelector('.ig-artboard');
     if (!art) return ['no .ig-artboard element on the page'];
     const problems = [];
@@ -561,11 +851,62 @@ export async function fontSizeProblems(pg, minPx) {
       const px = parseFloat(getComputedStyle(el).fontSize);
       if (px < min) {
         const label = (el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
-        problems.push(`"${label}" is ${px}px, below the ${min}px minimum (at 720 wide that is under 13px, too small for the GoFundMe cover)`);
+        problems.push(`"${label}" is ${px}px, below the ${min}px minimum ${note}`);
       }
     }
     return problems;
-  }, minPx);
+  }, { min: minPx, note });
+}
+
+/**
+ * The smallest computed font-size, CSS px, of any element with its own text on the rendered page. This is the measured
+ * value reported for the square set. null when the page has no text.
+ * @param {import('playwright').Page} pg
+ * @returns {Promise<number | null>}
+ */
+export async function minTextFontPx(pg) {
+  return pg.evaluate(() => {
+    const art = document.querySelector('.ig-artboard');
+    if (!art) return null;
+    let min = null;
+    for (const el of art.querySelectorAll('*')) {
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim() !== '')) continue;
+      const px = parseFloat(getComputedStyle(el).fontSize);
+      if (min === null || px < min) min = px;
+    }
+    return min;
+  });
+}
+
+/**
+ * Nothing overlays the QR. Every element that is not the QR, its ancestors or its descendants must not overlap the QR's
+ * box, when it is drawn after the QR (later in the DOM) or is not a full-bleed frame. The plate and photo come before the
+ * QR, so they are the ground under it, not an overlay.
+ * @param {import('playwright').Page} pg
+ * @returns {Promise<string[]>} problems (empty when the QR is clear)
+ */
+export async function qrOverlapProblems(pg) {
+  return pg.evaluate(() => {
+    const art = document.querySelector('.ig-artboard');
+    if (!art) return ['no .ig-artboard element on the page'];
+    const q = art.querySelector('[data-qr]');
+    if (!q) return ['no QR on the page'];
+    const r = q.getBoundingClientRect();
+    const problems = [];
+    for (const el of art.querySelectorAll('*')) {
+      if (el === q || el.contains(q) || q.contains(el)) continue;
+      const frame = el.hasAttribute('data-frame');
+      const after = !!(q.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (frame && !after) continue;
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0) continue;
+      if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) {
+        const label = (el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
+        problems.push(`"${label}" overlaps the QR code; nothing may sit on the QR`);
+      }
+    }
+    return problems;
+  });
 }
 
 /**
@@ -664,7 +1005,7 @@ export async function safeZoneProblems(pg, g) {
  * @param {import('playwright').Page} pg
  * @returns {Promise<string[]>} problems (empty when the photo loaded)
  */
-export async function photoProblems(pg) {
+export async function renderedPhotoProblems(pg) {
   return pg.evaluate(() => {
     const imgs = [...document.querySelectorAll('.ig-artboard img')];
     if (!imgs.length) return ['no photo on the page'];
@@ -820,7 +1161,9 @@ export async function readPhotos(dir, names = Object.keys(PHOTO_FILES)) {
  * @param {string[]} argv
  * @returns {{out?: string, scheme?: string, set?: string, photos?: string}}
  */
-export function parseCoverArgs(argv) {
+export function parseCoverArgs(argvIn) {
+  const allowUnconfirmedPhoto = argvIn.includes('--allow-unconfirmed-photo');
+  const argv = argvIn.filter((x) => x !== '--allow-unconfirmed-photo');
   const args = {};
   const flags = ['--out', '--scheme', '--set', '--photos', '--data'];
   for (let i = 0; i < argv.length; i++) {
@@ -839,8 +1182,8 @@ export function parseCoverArgs(argv) {
     throw new Error(`make-gofundme-cover: unknown set ${args.set} (one of ${Object.keys(SETS).join(', ')})`);
   }
   const set = args.set ?? 'scheme';
-  if (args.photos !== undefined && !['action', 'cover720'].includes(set)) {
-    throw new Error('make-gofundme-cover: --photos is only for --set action or cover720');
+  if (args.photos !== undefined && !['action', 'cover720', 'square'].includes(set)) {
+    throw new Error('make-gofundme-cover: --photos is only for --set action, cover720 or square');
   }
   if (set === 'action' && args.photos === undefined) throw new Error('make-gofundme-cover: --set action needs --photos <dir>');
   if (args.scheme !== undefined) {
@@ -849,7 +1192,7 @@ export function parseCoverArgs(argv) {
       throw new Error(`make-gofundme-cover: unknown scheme ${args.scheme} (one of ${ids.join(', ')})`);
     }
   }
-  return args;
+  return allowUnconfirmedPhoto ? { ...args, allowUnconfirmedPhoto: true } : args;
 }
 
 /**
@@ -875,32 +1218,45 @@ export async function refuseUnsafeTargets(paths) {
  * Renders the chosen schemes into a temp folder inside outDir, then moves the files into outDir. Nothing reaches outDir
  * until every render and check has passed. On any failure the temp folder is removed, so only temp files are deleted
  * and earlier output is untouched.
- * @param {{outDir: string, render?: typeof renderPage, set?: string, schemes?: object[], photos?: object}} opts outDir is a
- *   real path already checked by resolveCoverOutDir. set picks the graphics (scheme, the default, or action), and schemes
- *   defaults to that set's items. photos (action only) comes from readPhotos.
- * @returns {Promise<Array<{id: string, name: string, html: string, png: string, size: string, bytes: number, hosts: string[], warnings: string[], contrast: object[] | null}>>}
+ * @param {{outDir: string, render?: typeof renderPage, set?: string, schemes?: object[], photos?: object, copy?: object,
+ *   verify?: (png: string, g: object) => Promise<string[]>}} opts outDir is a real path already checked by
+ *   resolveCoverOutDir. set picks the graphics (scheme, the default, action, cover720 or square), and schemes defaults to
+ *   that set's items. photos (action, and the square church variant) comes from readPhotos. verify, if given, checks each
+ *   rendered PNG in the temp folder before anything is moved; any problem it returns fails the whole run (the square set's
+ *   QR decode check is passed in by make-campaign.mjs).
+ * @returns {Promise<Array<{id: string, name: string, html: string, png: string, size: string, bytes: number, hosts: string[], warnings: string[], contrast: object[] | null, minFontPx: number | null}>>}
  */
-export async function renderGofundmeCover({ outDir, render = renderPage, set = 'scheme', schemes, photos, copy = DEFAULT_COPY }) {
+export async function renderGofundmeCover({ outDir, stageDir, render = renderPage, set = 'scheme', schemes, photos, copy = DEFAULT_COPY, verify }) {
+  // Files are written to stageDir when given (make-campaign publishes them later), else to outDir. The HTML paths are
+  // always relative to outDir, the final folder, so a staged file moves without changing its links.
+  const dest = stageDir ?? outDir;
   if (!(set in SETS)) throw new Error(`make-gofundme-cover: unknown set ${set}`);
   const items = schemes ?? SETS[set].items;
   const cap = SETS[set].cap;
   if (items.length > cap) throw new Error(`make-gofundme-cover: ${items.length} variants, the limit is ${cap} (1 cover + 5 extras)`);
+  if (set === 'square' && typeof verify !== 'function') {
+    throw new Error('make-gofundme-cover: the square set needs a verify hook (the QR decode gate); refusing to render without one');
+  }
   const build = (dsp) => {
     if (set === 'action') return buildActionCover(dsp, items, photos, copy);
     if (set === 'cover720') return buildCover720(dsp, items, photos, copy);
+    if (set === 'square') return buildSquare(dsp, items, photos, copy);
     return buildGofundmeCover(dsp, items, copy);
   };
   const served = build('.');
   const files = build(path.relative(outDir, await realpathOrCreate(outDir, DS_ROOT)).split(path.sep).join('/'));
   await mkdir(outDir, { recursive: true });
-  const finalPaths = served.flatMap((g) => [path.join(outDir, g.name + '.png'), path.join(outDir, g.name + '.html')]);
+  await mkdir(dest, { recursive: true });
+  const finalPaths = served.flatMap((g) => [path.join(dest, g.name + '.png'), path.join(dest, g.name + '.html')]);
   await refuseUnsafeTargets(finalPaths);
-  const tmp = await mkdtemp(path.join(outDir, '.gfm-cover-'));
+  const tmp = await mkdtemp(path.join(dest, '.gfm-cover-'));
   try {
     const results = [];
     for (const g of served) {
       const tmpPng = path.join(tmp, g.name + '.png');
       let contrastRows = null;
+      let minFontPx = null;
+      let wordmarkPx = null;
       const r = await render({
         root: DS_ROOT,
         pagePath: '/' + g.name + '.html',
@@ -908,7 +1264,7 @@ export async function renderGofundmeCover({ outDir, render = renderPage, set = '
         width: g.cssW,
         height: g.cssH,
         viewport: { width: g.cssW, height: g.cssH },
-        scale: COVER.scale,
+        scale: set === 'square' ? SQUARE.scale : COVER.scale,
         selector: '.ig-artboard',
         png: tmpPng,
         ...(set === 'cover720' ? { requireFonts: COVER720_FONTS } : {}),
@@ -916,9 +1272,16 @@ export async function renderGofundmeCover({ outDir, render = renderPage, set = '
           const problems = [
             ...(await overflowProblems(pg)), ...(await safeZoneProblems(pg, g)),
             // A variant with no photo (cover720 type-only) has no image to check.
-            ...(g.photo === null ? [] : await photoProblems(pg)),
+            ...(g.photo === null ? [] : await renderedPhotoProblems(pg)),
           ];
           if (set === 'cover720') problems.push(...(await fontSizeProblems(pg, MIN_TEXT_CSS)));
+          if (set === 'square') {
+            problems.push(...(await fontSizeProblems(pg, SQUARE_MIN_TEXT_CSS, SQUARE_FONT_NOTE)));
+            problems.push(...(await qrOverlapProblems(pg)));
+            minFontPx = await minTextFontPx(pg);
+            problems.push(...(await wordmarkProblems(pg, g.wordmarkH)));
+            wordmarkPx = (await measureWordmarks(pg))[0]?.hostPx ?? null;
+          }
           if (set === 'action') {
             const c = await contrastCheck(pg, COVER.scale);
             contrastRows = c.measured;
@@ -932,7 +1295,12 @@ export async function renderGofundmeCover({ outDir, render = renderPage, set = '
       }
       const bytes = (await stat(tmpPng)).size;
       if (bytes >= MAX_BYTES) throw new Error(`${g.name}.png is ${bytes} bytes, over the 20 MB cover limit`);
-      results.push({ id: g.id, name: g.name, size: `${g.outW}x${g.outH}`, bytes, hosts: r.hosts, warnings: r.warnings, contrast: contrastRows });
+      if (verify) {
+        const vp = await verify(tmpPng, g);
+        if (vp.length) throw new Error(`${g.name}.png failed its check: ${vp.join('; ')}`);
+      }
+      results.push({ id: g.id, name: g.name, size: `${g.outW}x${g.outH}`, bytes, hosts: r.hosts, warnings: r.warnings,
+        contrast: contrastRows, minFontPx, wordmarkPx });
     }
     // Exclusive create in the fresh temp folder: nothing is overwritten or followed while writing.
     for (const f of files) {
@@ -942,13 +1310,13 @@ export async function renderGofundmeCover({ outDir, render = renderPage, set = '
     await refuseUnsafeTargets(finalPaths);
     for (const g of served) {
       for (const ext of ['png', 'html']) {
-        await rename(path.join(tmp, `${g.name}.${ext}`), path.join(outDir, `${g.name}.${ext}`));
+        await rename(path.join(tmp, `${g.name}.${ext}`), path.join(dest, `${g.name}.${ext}`));
       }
     }
     return results.map((r) => ({
       ...r,
-      html: path.join(outDir, r.name + '.html'),
-      png: path.join(outDir, r.name + '.png'),
+      html: path.join(dest, r.name + '.html'),
+      png: path.join(dest, r.name + '.png'),
     }));
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -964,10 +1332,24 @@ async function realpathOrCreate(outDir, dsRoot) {
   return realpath(dsRoot);
 }
 
+/**
+ * The file-level gate for the campaign photo, as make-campaign applies it: the photo is a regular file under assets/photos (no
+ * symlink, the real path stays inside the folder), and it is confirmed unless allowed. Every set but action uses the photo.
+ * @param {object} campaign a validated campaign
+ * @param {string} set
+ * @param {{allowUnconfirmedPhoto?: boolean}} [opts]
+ * @returns {Promise<string[]>} problems (empty when the set may render)
+ */
+export async function campaignFileGateProblems(campaign, set, { allowUnconfirmedPhoto = false } = {}) {
+  if (set === 'action') return [];
+  return [...(await campaignPhotoProblems(campaign.photo.path)), ...photoConfirmProblems(campaign, { allow: allowUnconfirmedPhoto })];
+}
+
 async function cli(argv) {
   const a = parseCoverArgs(argv);
   const set = a.set ?? 'scheme';
-  const copy = a.data === undefined ? DEFAULT_COPY : copyFor(await loadCampaign(a.data));
+  const campaign = a.data === undefined ? validateCampaign(DEFAULT_CAMPAIGN) : await loadCampaign(a.data);
+  const copy = copyFor(campaign);
   const outDir = await resolveCoverOutDir(a.out, a.data === undefined ? DEFAULT_OUT : path.join(REPO, 'pr', `${copy.compact}_GivingTuesday`));
   const items = SETS[set].items;
   const schemes = a.scheme ? items.filter((s) => s.id === a.scheme) : items;
@@ -975,7 +1357,13 @@ async function cli(argv) {
   const needed = [...new Set(schemes.map((s) => s.photo))].filter((k) => k in PHOTO_FILES);
   const photos = a.photos === undefined ? undefined
     : await readPhotos(path.resolve(a.photos), set === 'action' ? undefined : needed);
-  console.log(JSON.stringify(await renderGofundmeCover({ outDir, set, schemes, photos, copy }), null, 2));
+  // The file-level gates make-campaign applies, here too: the campaign photo is a regular file under assets/photos, and it is
+  // confirmed. Every set but action uses it. --allow-unconfirmed-photo is the explicit override.
+  const gate = await campaignFileGateProblems(campaign, set, { allowUnconfirmedPhoto: a.allowUnconfirmedPhoto === true });
+  if (gate.length) throw new Error(`make-gofundme-cover: refused to render:\n  - ${gate.join('\n  - ')}`);
+  // The square set's QR gate: every PNG must decode, with macOS Vision, to exactly the campaign's public link.
+  const verify = set === 'square' ? (png) => qrVerifyProblems(png, copy.url, decodeQrPng) : undefined;
+  console.log(JSON.stringify(await renderGofundmeCover({ outDir, set, schemes, photos, copy, verify }), null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

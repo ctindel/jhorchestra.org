@@ -35,8 +35,9 @@ import { esc } from '../jho-concert-poster/make-poster.mjs';
 import {
   artboard, css, isInside, mosaic, NS, overflowProblems, page, parseArgs, resolveOutDir, STORY, SQUARE, wordmark,
 } from './make-instagram.mjs';
-import { qrSvg } from './qr.mjs';
+import { qrSvg, QR_QUIET } from './qr.mjs';
 import { refuseUnsafeTargets } from './make-gofundme-cover.mjs';
+import { decodeQrPng, qrVerifyProblems } from '../jho-gofundme-campaign/gate.mjs';
 import { copyFor, DEFAULT_COPY, loadCampaign } from '../jho-gofundme-campaign/campaign.mjs';
 
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -144,6 +145,9 @@ export function checkGiveUrl(url, { allowManage = false } = {}) {
   if (u.port) throw new Error(`make-giving: the donation link must not carry a port, got ${u.port}`);
   if (u.search) throw new Error('make-giving: the donation link must not carry a query string (no utm or other parameters)');
   if (u.hash) throw new Error('make-giving: the donation link must not carry a fragment');
+  // The QR encodes this exact string: it must already be canonical (no :443, no uppercase host, no bare ? or #).
+  if (u.href !== url) throw new Error(`make-giving: the donation link must be canonical (${u.href}), got ${JSON.stringify(url)}`);
+  if (/[?#]$/.test(url)) throw new Error('make-giving: the donation link must not end in a bare ? or #');
   if (/\/manage\//.test(u.pathname) && !allowManage) {
     throw new Error(
       `make-giving: ${url} is the GoFundMe organizer dashboard link (/manage/), not the public donation page. `
@@ -172,7 +176,7 @@ export async function resolveGivingOutDir(arg, fallback = DEFAULT_OUT) {
 function qrBlock(size, t, url, { label = true } = {}) {
   return `<div style="${css({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 })}">`
     + `<div style="${css({ width: size, height: size, lineHeight: 0 })}">`
-    + qrSvg(url, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)', style: 'width:100%;height:100%' })
+    + qrSvg(url, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)', quiet: QR_QUIET, style: 'width:100%;height:100%' })
     + `</div>`
     + (label ? `<div style="${css({ fontFamily: TEXT, fontWeight: 700, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase',
         whiteSpace: 'nowrap', color: t.muted })}">Donate →</div>` : '')
@@ -385,22 +389,26 @@ export async function boundsProblems(pg, g) {
  * Write each graphic's PNG and HTML into outDir. PNGs render from the in-memory page (served at the design-system
  * root). The HTML uses paths relative to outDir, so it opens from there. HTML is written only after every PNG has
  * rendered. If any render fails, the PNGs written in this run are removed, so no partial set is left behind.
- * @param {{outDir: string, render?: typeof renderPage, url?: string, allowManageUrl?: boolean}} opts
+ * @param {{outDir: string, stageDir?: string, render?: typeof renderPage, url?: string, allowManageUrl?: boolean, verify?: (png: string, g: object) => Promise<string[]>}} opts
+ *   stageDir, when given, receives the files instead of outDir (HTML links stay relative to outDir). verify, when given, checks
+ *   each rendered PNG in the temp folder before anything is moved (the QR decode gate).
  *   outDir is a real path already checked by resolveGivingOutDir. render is injectable for tests.
  * @returns {Promise<Array<{graphic: string, ratio: string, html: string, png: string, size: string, hosts: string[], warnings: string[]}>>}
  */
-export async function renderGiving({ outDir, render = renderPage, copy = DEFAULT_COPY, url = copy.url, allowManageUrl = false }) {
+export async function renderGiving({ outDir, stageDir, render = renderPage, copy = DEFAULT_COPY, url = copy.url, allowManageUrl = false, verify }) {
   checkGiveUrl(url, { allowManage: allowManageUrl });
+  const dest = stageDir ?? outDir;
   await mkdir(outDir, { recursive: true });
+  await mkdir(dest, { recursive: true });
   const fileDsp = path.relative(outDir, await realpath(DS_ROOT)).split(path.sep).join('/');
   const served = buildGiving('.', url, copy);
   const files = buildGiving(fileDsp, url, copy);
   const baseOf = (g) => `JHO_${copy.givingIso}_GivingTuesday-${g.variant}_${g.ratio}`;
   // Same pattern as make-gofundme-cover.mjs: render and write into a temp folder inside outDir, refuse symlinks and folders at
   // the final paths before and after, then move every file into place. A failed run leaves earlier output untouched.
-  const finalPaths = served.flatMap((g) => [path.join(outDir, baseOf(g) + '.png'), path.join(outDir, baseOf(g) + '.html')]);
+  const finalPaths = served.flatMap((g) => [path.join(dest, baseOf(g) + '.png'), path.join(dest, baseOf(g) + '.html')]);
   await refuseTargets(finalPaths);
-  const tmp = await mkdtemp(path.join(outDir, '.gfm-giving-'));
+  const tmp = await mkdtemp(path.join(dest, '.gfm-giving-'));
   try {
     const results = [];
     for (const g of served) {
@@ -420,9 +428,13 @@ export async function renderGiving({ outDir, render = renderPage, copy = DEFAULT
       if (r.png.width !== g.outW || r.png.height !== g.outH) {
         throw new Error(`${base}.png is ${r.png.width}x${r.png.height}, expected ${g.outW}x${g.outH}`);
       }
+      if (verify) {
+        const vp = await verify(path.join(tmp, base + '.png'), g);
+        if (vp.length) throw new Error(`${base}.png failed its check: ${vp.join('; ')}`);
+      }
       results.push({
-        graphic: `GivingTuesday-${g.variant}`, ratio: g.ratio, html: path.join(outDir, base + '.html'),
-        png: path.join(outDir, base + '.png'), size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings,
+        graphic: `GivingTuesday-${g.variant}`, ratio: g.ratio, html: path.join(dest, base + '.html'),
+        png: path.join(dest, base + '.png'), size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings,
       });
     }
     // HTML paths are relative to outDir (where the files end up), so the temp folder does not change them.
@@ -432,7 +444,7 @@ export async function renderGiving({ outDir, render = renderPage, copy = DEFAULT
     }
     await refuseTargets(finalPaths);
     for (const g of served) {
-      for (const ext of ['png', 'html']) await rename(path.join(tmp, `${baseOf(g)}.${ext}`), path.join(outDir, `${baseOf(g)}.${ext}`));
+      for (const ext of ['png', 'html']) await rename(path.join(tmp, `${baseOf(g)}.${ext}`), path.join(dest, `${baseOf(g)}.${ext}`));
     }
     return results;
   } finally {
@@ -463,7 +475,9 @@ async function cli(argv) {
   }
   const outDir = await resolveGivingOutDir(a.out, a.data === undefined ? DEFAULT_OUT : defaultGivingOut(copy));
   const url = a.url ?? copy.url;
-  console.log(JSON.stringify(await renderGiving({ outDir, copy, url, allowManageUrl }), null, 2));
+  // The QR gate: every PNG must decode, with macOS Vision, to exactly the link the QR encodes.
+  const verify = (png) => qrVerifyProblems(png, url, decodeQrPng);
+  console.log(JSON.stringify(await renderGiving({ outDir, copy, url, allowManageUrl, verify }), null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

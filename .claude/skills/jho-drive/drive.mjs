@@ -481,10 +481,11 @@ function multipartBody(boundary, metadata, type, data) {
  *   as a revision). Status 'replaced', same id.
  * @returns {Promise<{name: string, status: 'uploaded'|'replaced'|'exists-skipped', id: string}>}
  */
-export async function uploadFile(folderId, localPath, { replace = false, ...opts } = {}) {
+export async function uploadFile(folderId, localPath, { replace = false, data: given, ...opts } = {}) {
   const name = path.basename(localPath);
   const type = mimeFor(name);
-  const data = await readFile(localPath);
+  // A caller that has already read and checked the bytes passes them as data, so the upload sends exactly those bytes.
+  const data = given ?? await readFile(localPath);
   const existing = await findExistingFile(folderId, name, opts);
   if (existing && !replace) return { name, status: 'exists-skipped', id: existing.id };
   const boundary = `jho-${randomBytes(12).toString('hex')}`;

@@ -162,7 +162,7 @@ cd "$(git rev-parse --show-toplevel)"
 node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--data <campaign.<season>.json>] [--out <dir>] [--scheme <id>]
 ```
 
-- **CLI.** Only `--data <file>` (season, goal and photo path from a campaign file; default: the 2026-2027 copy), `--out <dir>`, `--scheme <id>`, `--set <scheme|action|cover720>` and `--photos <dir>` are accepted. `--scheme` takes one id from the chosen set and defaults to all of it (all five for the default `scheme` set).
+- **CLI.** Only `--data <file>` (season, goal and photo path from a campaign file; default: the 2026-2027 copy), `--out <dir>`, `--scheme <id>`, `--set <scheme|action|cover720|square>`, `--photos <dir>` and `--allow-unconfirmed-photo` are accepted. Without the last one, a set that uses the campaign photo refuses while `photo.confirmed` is false. `--scheme` takes one id from the chosen set and defaults to all of it (all five for the default `scheme` set).
   Any other flag, a positional argument, a repeated flag or an unknown id is an error. `--out` must resolve (through symlinks)
   to a folder inside `<repo>/pr/`.
 - **Limits.** GoFundMe takes one cover plus up to five extra photos, so the generator refuses more than six graphics. Each PNG
@@ -264,6 +264,46 @@ Files are `JHO_GoFundMe_Cover720_<id>_2560x1440.png` and `.html`. The set's cap 
 - Tests: the `cover720` cases in `make-gofundme-cover.test.mjs` (count and cap, static contrast and layout refusals, the
   23 px declared-size test, no presenter line, photo sourcing, `readPhotos` by name, CLI parsing, and two real-Chromium checks:
   a 22 px probe and a 22 px goal that the real render refuses with no output written).
+
+### Square set (`--set square`), for members to share on social media and WhatsApp
+
+1:1 social graphics, each with a QR code for the public campaign link and the words **Scan to give** beside it (or above it,
+in the action variant) and **gofundme.com** under it. The layout is 1080x1080 CSS at device scale 2, so each PNG is
+**2160x2160**. Text stays inside the central 90% (a 54 px margin on each side). Solid grounds only, and nothing overlays the QR.
+
+```bash
+node .claude/skills/jho-instagram/make-gofundme-cover.mjs --set square --data <campaign.<season>.json> [--photos <dir>] [--scheme <id>] [--out <dir>]
+```
+
+| Variant id | Look | Notes |
+| --- | --- | --- |
+| `photo-wordmark` | the orchestra photo band across the top (centre crop, 380 px), then a paper block with the live wordmark (64 px), bar, `Support the <season>` headline (80 px, two lines) and the QR | No goal line: there is no room at this size. |
+| `type-only` | paper ground, no photo; the headline (92 px, two lines), the wordmark (72 px), `Help us reach $<goal>` at 56 px, and the QR | The only variant with the goal line. |
+| `action-photo` | church action photo full bleed (object-position 80% 0%, so the conductor stays in frame), with a solid ink plate across the bottom: the wordmark (saffron) and headline (64 px) on the left, and the QR on the right with `Scan to give` above it | Needs `--photos <dir>` holding `church.jpg`. Skipped by make-campaign without it. |
+
+Files are `JHO_GoFundMe_Square_<id>_2160x2160.png` and `.html`. The set's cap is six.
+
+- **Campaign copy.** `--data` sets the season (headline), the goal (type-only), the public link (the QR encodes it exactly) and the
+  photo path. Without `--data` the 2026-2027 copy is used. The campaign's photo must be confirmed before make-campaign renders it.
+- **QR.** Version 4 (33 modules) plus its 4-module quiet zone, drawn at 220 CSS px, so 440 output px: about 10.7 output px per module
+  and above the 300 px and 4 px-per-module minimums (`qrProblems`). Ink modules on a paper tile, so it scans on the paper or ink
+  ground. `qrOverlapProblems` fails the render if anything sits on the QR. The link must pass the public-link rules (https,
+  gofundme.com, `/f/<slug>`, never `/manage/`).
+- **Min font size.** 28 CSS px at the 1080 layout (about 10 pt on a 390 pt phone). `fontSizeProblems` checks every rendered text
+  element, and `squareProblems` checks the declared sizes and the wordmark height. The render reports the measured minimum as
+  `minFontPx`. The presenter line is omitted: at 28 px it would take two lines, and the spec allows that.
+- **Contrast.** Every text colour must reach **4.5:1** on its solid ground (the same rule as cover720). There is no text over a
+  photo, so there is no pixel check.
+- **Fonts.** The default renderer list (Playfair 900 and Inter 600) applies, since the labels are Inter.
+- **Checks.** Overflow, the 90% safe zone, photo loaded (skipped for `type-only`), the 28 px minimum, the QR overlap, the exact
+  2160x2160 size, the 20 MB limit, and the atomic temp-folder move. The Wordmark is measured on the page (its `role=img` host and
+  each text span, which are light DOM), and must compute to the declared height. The render requires a `verify` hook (the QR gate),
+  and refuses to run without one. The standalone CLI supplies it: each PNG must decode, with macOS Vision, to exactly the campaign
+  link. The CLI also applies the campaign photo gate (a regular file under `assets/photos`, confirmed), unless
+  `--allow-unconfirmed-photo` is given.
+- Tests: the `square` cases in `make-gofundme-cover.test.mjs` (names and size, cap, the 90% inset, static contrast and size
+  refusals, QR size and link rules, the QR tile equal to `qrSvg(copy.url)` for a 2027-2028 file, copy checks, no "Link in bio",
+  photo sourcing, the verify hook, and real-Chromium probes for the 28 px minimum and QR overlap).
 
 ## Known quirks (found while building this)
 

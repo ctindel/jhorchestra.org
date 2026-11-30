@@ -311,6 +311,9 @@ export function encodeQr(text) {
   return { version, size: N, mask: bestMask, modules: best };
 }
 
+/** Quiet zone in modules, drawn on every side by qrSvg. The single source for every size check that counts it. */
+export const QR_QUIET = 4;
+
 /**
  * QR as an SVG string. One path for the dark modules, a paper-coloured rectangle behind it, and a
  * quiet zone of `quiet` modules on every side, so it is dark-on-light whatever the page ground.
@@ -318,7 +321,7 @@ export function encodeQr(text) {
  * @param {{ink: string, paper: string, quiet?: number, style?: string}} opts colours are CSS values
  * @returns {string}
  */
-export function qrSvg(text, { ink, paper, quiet = 4, style = '' }) {
+export function qrSvg(text, { ink, paper, quiet = QR_QUIET, style = '' }) {
   const { size, modules } = encodeQr(text);
   const dim = size + 2 * quiet;
   let d = '';

@@ -18,10 +18,15 @@ import {
   ACTION_VARIANTS, actionProblems, buildActionCover, buildGofundmeCover, contrast, contrastCheck, contrastOfLum,
   contrastVerdict, COVER, COVER720_VARIANTS, cover720Problems, buildCover720, fontSizeProblems, graphicName, GROUNDS,
   HEADLINE, HEADLINE_LINES, luminance, MAX_PHOTO_BYTES, MAX_VARIANTS, MIN_TEXT_CSS, parseCoverArgs,
-  PHOTO, PHOTO_FILES, photoProblems, PRESENTS, PIXEL_PERCENTILE, readPhotos, refuseUnsafeTargets, relLum,
+  PHOTO, PHOTO_FILES, renderedPhotoProblems, PRESENTS, PIXEL_PERCENTILE, readPhotos, refuseUnsafeTargets, relLum,
   renderGofundmeCover, resolveCoverOutDir, SCHEMES, safeInset, safeZoneProblems, schemeProblems, SETS, TOKEN_HEX,
-  WORDMARK_COLORS,
+  WORDMARK_COLORS, buildSquare, minTextFontPx, qrOverlapProblems, qrProblems, SQUARE, SQUARE_FONT_NOTE, SQUARE_LABEL_PX,
+  SQUARE_MIN_TEXT_CSS, SQUARE_QR_CSS, SQUARE_VARIANTS, squareProblems, SQUARE_MARGIN, measureWordmarks, QR_QUIET_MODULES,
+  wordmarkProblems,
 } from './make-gofundme-cover.mjs';
+import { encodeQr, qrSvg, QR_QUIET } from './qr.mjs';
+import { realpath } from 'node:fs/promises';
+import { copyFor, DEFAULT_CAMPAIGN, validateCampaign } from '../jho-gofundme-campaign/campaign.mjs';
 
 const DSP = '../design-system';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
@@ -274,13 +279,13 @@ test('safeZoneProblems reports a missing artboard', async () => {
     ['no .ig-artboard element on the page']);
 });
 
-test('photoProblems: passes when every image has decoded, flags one whose naturalWidth is 0', async () => {
+test('renderedPhotoProblems: passes when every image has decoded, flags one whose naturalWidth is 0', async () => {
   globalThis.document = { querySelectorAll: () => [{ complete: true, naturalWidth: 5402, getAttribute: () => 'p.jpg' }] };
-  assert.deepEqual(await photoProblems(fakePage), []);
+  assert.deepEqual(await renderedPhotoProblems(fakePage), []);
   globalThis.document = { querySelectorAll: () => [{ complete: true, naturalWidth: 0, getAttribute: () => 'p.jpg' }] };
-  assert.deepEqual(await photoProblems(fakePage), ['photo did not load: p.jpg']);
+  assert.deepEqual(await renderedPhotoProblems(fakePage), ['photo did not load: p.jpg']);
   globalThis.document = { querySelectorAll: () => [] };
-  assert.deepEqual(await photoProblems(fakePage), ['no photo on the page']);
+  assert.deepEqual(await renderedPhotoProblems(fakePage), ['no photo on the page']);
 });
 
 test('Playwright: a nowrap line that overflows a full-width box is flagged by the real render; the same line at a fitting size passes', async () => {
@@ -313,7 +318,7 @@ test('Playwright: a photo that does not load fails the render', async () => {
       root: DS_ROOT, pagePath: '/gfm-probe-photo.html', html, width: 1280, height: 720,
       viewport: { width: 1280, height: 720 }, scale: 1, selector: '.ig-artboard', png: path.join(dir, 'probe.png'),
       requireFonts: [], dc: false, imageTimeoutMs: 1500,
-      assertions: async (pg) => photoProblems(pg),
+      assertions: async (pg) => renderedPhotoProblems(pg),
     }), /did not get an intrinsic size|photo did not load|404|no-such-photo/);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -815,7 +820,7 @@ test('parseCoverArgs: --photos is accepted for cover720 and refused for the sche
   assert.deepEqual(parseCoverArgs(['--set', 'cover720']), { set: 'cover720' });
   assert.throws(() => parseCoverArgs(['--set', 'cover720', '--scheme', 'A']),
     /unknown scheme A \(one of photo-wordmark, type-only, action-photo\)/);
-  assert.throws(() => parseCoverArgs(['--set', 'scheme', '--photos', '/x']), /--photos is only for --set action or cover720/);
+  assert.throws(() => parseCoverArgs(['--set', 'scheme', '--photos', '/x']), /--photos is only for --set action, cover720 or square/);
 });
 
 test('Playwright: fontSizeProblems flags a 22 px line and passes 23 px, on the real computed style', async () => {
@@ -844,6 +849,303 @@ test('Playwright: a cover720 variant with text under 23 CSS px is refused by the
     await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'cover720', schemes: [small] }),
       /"Help us reach \$10,000" is 22px, below the 23px minimum/);
     assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/* ───────────────────────── square set (--set square) ───────────────────────── */
+
+const SQUARE_IDS = ['photo-wordmark', 'type-only', 'action-photo'];
+const SQUARE_CHURCH = { church: 'data:image/jpeg;base64,AAAA' };
+const PUBLIC_URL = 'https://www.gofundme.com/f/jhorchestra-20262027-season';
+const QR_OPTS = { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)', style: 'width:100%;height:100%' };
+
+test('square set: three variants named JHO_GoFundMe_Square_<id>_2160x2160, 1080x1080 CSS at device scale 2, cap six', () => {
+  assert.deepEqual(SQUARE_VARIANTS.map((v) => v.id), SQUARE_IDS);
+  const out = buildSquare(DSP, SQUARE_VARIANTS, SQUARE_CHURCH);
+  assert.deepEqual(out.map((g) => g.name), SQUARE_IDS.map((id) => `JHO_GoFundMe_Square_${id}_2160x2160`));
+  for (const g of out) assert.deepEqual([g.outW, g.outH, g.cssW, g.cssH], [2160, 2160, 1080, 1080], g.name);
+  assert.deepEqual([SQUARE.cssW, SQUARE.scale, SQUARE.outW], [1080, 2, 2160]);
+  assert.equal(SETS.square.cap, 6);
+  assert.equal(graphicName('type-only', 'square'), 'JHO_GoFundMe_Square_type-only_2160x2160');
+  assert.equal(graphicName('paper'), 'JHO_GoFundMe_Cover_paper_2560x1440', 'the scheme names are unchanged');
+});
+
+test('square set: the inset is the central 90% (a 5% margin, 54 CSS px a side), not the 85% of the cover sets', () => {
+  assert.equal(SQUARE_MARGIN, 0.05);
+  for (const g of buildSquare(DSP, SQUARE_VARIANTS, SQUARE_CHURCH)) {
+    assert.deepEqual(g.inset, { l: 54, r: 54, t: 54, b: 54 }, g.name);
+  }
+});
+
+test('square set: more than six variants is refused before any render, with the set named by its cap', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-cap-'));
+  try {
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...SQUARE_VARIANTS[1], id: `X${i}` }));
+    let renders = 0;
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'square', schemes: seven, photos: SQUARE_CHURCH,
+      render: async () => { renders++; } }), /7 variants, the limit is 6/);
+    assert.equal(renders, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('square set: every variant passes its static rules; contrast under 4.5:1, a small text size, a bad ground or layout are refused', () => {
+  for (const v of SQUARE_VARIANTS) assert.deepEqual(squareProblems(v), [], v.id);
+  const typeV = SQUARE_VARIANTS[1];
+  const plate = SQUARE_VARIANTS[2];
+  // Why 4.5 here: the square is read on a phone at about 10 pt, so the large-text 3:1 exemption is not used.
+  assert.match(squareProblems({ ...typeV, colors: { ...typeV.colors, goal: 'tandoor' } }).join(';'),
+    /goal tandoor on paper is 3\.74:1, below 4\.5:1/);
+  assert.match(squareProblems({ ...plate, colors: { ...plate.colors, text: 'cilantro' } }).join(';'),
+    /text cilantro on ink is 4\.39:1, below 4\.5:1/);
+  assert.match(squareProblems({ ...typeV, wordmarkH: 27 }).join(';'), /wordmarkH 27px is below the 28px minimum/);
+  assert.match(squareProblems({ ...typeV, goalSize: 26 }).join(';'), /goalSize 26px is below the 28px minimum/);
+  assert.match(squareProblems({ ...typeV, ground: 'tandoor' }).join(';'), /ground tandoor is not an approved ground/);
+  assert.match(squareProblems({ ...typeV, layout: 'centre' }).join(';'), /layout centre is not photo-band, type or photo-plate/);
+  assert.match(squareProblems({ ...typeV, qrPlace: 'left' }).join(';'), /qrPlace left is not beside or above/);
+  assert.throws(() => buildSquare(DSP, [{ ...typeV, colors: { ...typeV.colors, goal: 'tandoor' } }], SQUARE_CHURCH),
+    /square type-only refused: goal tandoor on paper/);
+  assert.throws(() => buildSquare(DSP, [plate], undefined), /square action-photo needs the church photo/);
+});
+
+test('square set: the QR is at least 300 output px and 4 output px per module (quiet zone included), for the campaign link', () => {
+  assert.deepEqual(qrProblems(PUBLIC_URL), []);
+  const modules = encodeQr(PUBLIC_URL).size + 8; // 4-module quiet zone on each side, as qrSvg draws it
+  const outPx = SQUARE_QR_CSS * SQUARE.scale;
+  assert.ok(outPx >= 300, `${outPx} output px`);
+  assert.ok(outPx / modules >= 4, `${(outPx / modules).toFixed(2)} output px per module`);
+  // Refused: a link that is not the public page, and a tile too small for the rule.
+  assert.match(qrProblems('https://www.gofundme.com/manage/jhorchestra').join(';'), /organizer dashboard/);
+  assert.match(qrProblems('http://www.gofundme.com/f/jhorchestra-20262027-season').join(';'), /must be https/);
+});
+
+test('square set: the QR encodes the campaign link: the tile is qrSvg of copy.url, for a link from --data', () => {
+  const next = validateCampaign({ ...DEFAULT_CAMPAIGN, season: '2027-2028', title: 'Support the Jackson Heights Orchestra 2027-2028 Season',
+    goal: 25000, slug: 'jhorchestra-20272028-season', publicUrl: 'https://www.gofundme.com/f/jhorchestra-20272028-season',
+    givingTuesdayIso: '2027-11-30', launchIso: '2027-07-01' });
+  const copy = copyFor(next);
+  const [g] = buildSquare(DSP, [SQUARE_VARIANTS[1]], undefined, copy);
+  assert.ok(g.html.includes(qrSvg(copy.url, QR_OPTS)), 'the QR is the 2027-2028 link');
+  assert.notEqual(qrSvg(copy.url, QR_OPTS), qrSvg(PUBLIC_URL, QR_OPTS));
+  const text = visibleText(g.html);
+  assert.ok(text.includes('Support the 2027–2028 season'), 'the headline comes from the campaign season');
+  assert.ok(text.includes('Help us reach $25,000'), 'the goal comes from the campaign');
+  assert.ok(text.includes('gofundme.com'), 'the visible URL under the QR');
+  // The default copy is the 2026-2027 link.
+  const [d] = buildSquare(DSP, [SQUARE_VARIANTS[1]], undefined, copyFor(validateCampaign(DEFAULT_CAMPAIGN)));
+  assert.ok(d.html.includes(qrSvg(PUBLIC_URL, QR_OPTS)));
+});
+
+test('square copy: the brief lines are present, and no "Link in bio", presenter line, Free Admission or raised figure appears', () => {
+  for (const g of buildSquare(DSP, SQUARE_VARIANTS, SQUARE_CHURCH)) {
+    const t = visibleText(g.html);
+    assert.ok(t.includes('Support the 2026–2027 season'), g.id);
+    assert.ok(t.includes('Scan to give'), `${g.id} has "Scan to give" beside or above the QR`);
+    assert.ok(t.includes('gofundme.com'), `${g.id} has gofundme.com under the QR`);
+    assert.doesNotMatch(t, /link in bio/i, g.id);
+    assert.ok(!t.includes(PRESENTS), `${g.id} has no presenter line (it would need two lines at 28 px)`);
+    assert.doesNotMatch(t, /free|admission|raised|donors|%/i, g.id);
+    assert.equal(t.includes('Help us reach $10,000'), g.id === 'type-only', `${g.id}: the goal line only where there is room`);
+    assert.equal(new Set(t.match(/\$[\d,.]+/g) ?? []).size, g.id === 'type-only' ? 1 : 0, g.id);
+  }
+});
+
+test('square set: every font-size is 28 CSS px or more, and every wordmark (horizontal, height = font-size) is too', () => {
+  assert.equal(SQUARE_MIN_TEXT_CSS, 28);
+  assert.equal(SQUARE_LABEL_PX, 28);
+  for (const g of buildSquare(DSP, SQUARE_VARIANTS, SQUARE_CHURCH)) {
+    const sizes = [...g.html.matchAll(/font-size:([\d.]+)px/g)].map((m) => Number(m[1]));
+    assert.ok(sizes.length >= 3, `${g.id} declares its text sizes`);
+    for (const px of sizes) assert.ok(px >= SQUARE_MIN_TEXT_CSS, `${g.id} font-size ${px}px`);
+    const marks = [...g.html.matchAll(/orientation="horizontal"[^>]*height="([\d.]+)"/g)];
+    assert.ok(marks.length >= 1, `${g.id} has a wordmark`);
+    for (const [, h] of marks) assert.ok(Number(h) >= SQUARE_MIN_TEXT_CSS, `${g.id} wordmark ${h}px`);
+  }
+});
+
+test('square set: the orchestra photo is served by path, the church photo is a data URI, type-only has no image; no hex literal reaches the page', () => {
+  const html = Object.fromEntries(buildSquare(DSP, SQUARE_VARIANTS, SQUARE_CHURCH).map((g) => [g.id, g.html]));
+  assert.match(html['photo-wordmark'], /<img[^>]*src="\.\.\/design-system\/assets\/photos\/orchestra\.jpg"/);
+  assert.match(html['photo-wordmark'], /object-position:50% 50%/, 'centre crop');
+  assert.match(html['action-photo'], /<img[^>]*src="data:image\/jpeg;base64,AAAA"/);
+  assert.doesNotMatch(html['action-photo'], /orchestra\.jpg/);
+  assert.doesNotMatch(html['type-only'], /<img/);
+  for (const v of SQUARE_IDS) assert.doesNotMatch(html[v].replace(/<svg[\s\S]*?<\/svg>/g, ''), /#[0-9a-f]{6}\b|rgba\(/i, v);
+});
+
+test('square set: the image stays inside the 1080 artboard, and the QR sits in a tile with no overlay in the static markup', () => {
+  for (const g of buildSquare(DSP, SQUARE_VARIANTS, SQUARE_CHURCH)) {
+    assert.equal((g.html.match(/data-qr/g) ?? []).length, 1, `${g.id} has one QR tile`);
+    assert.match(g.html, /class="ig-artboard" style="[^"]*width:1080px;height:1080px/, g.id);
+  }
+});
+
+test('parseCoverArgs: --set square takes --photos (for the church variant) and --scheme checked against the square ids', () => {
+  assert.deepEqual(parseCoverArgs(['--set', 'square', '--photos', '/x', '--scheme', 'action-photo']),
+    { set: 'square', photos: '/x', scheme: 'action-photo' });
+  assert.deepEqual(parseCoverArgs(['--set', 'square']), { set: 'square' });
+  assert.throws(() => parseCoverArgs(['--set', 'square', '--scheme', 'A']),
+    /unknown scheme A \(one of photo-wordmark, type-only, action-photo\)/);
+});
+
+test('square set: the injected renderer gets 2160x2160 at scale 2, the verify hook runs on each temp PNG, and every file moves into place', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-ok-'));
+  try {
+    const seen = [];
+    const out = await renderGofundmeCover({ outDir: dir, set: 'square', photos: SQUARE_CHURCH, render: fakeRender(),
+      verify: async (png, g) => { seen.push([path.basename(png), g.id]); return []; } });
+    assert.deepEqual(out.map((r) => r.size), ['2160x2160', '2160x2160', '2160x2160']);
+    assert.deepEqual(seen.map(([, id]) => id), SQUARE_IDS, 'verify ran once per variant, in order');
+    const files = (await readdir(dir)).sort();
+    assert.deepEqual(files, SQUARE_IDS.flatMap((id) => [`JHO_GoFundMe_Square_${id}_2160x2160.html`, `JHO_GoFundMe_Square_${id}_2160x2160.png`]).sort());
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('square set: a PNG that fails verify aborts the run; nothing is moved into outDir and the temp folder is removed', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-verify-'));
+  try {
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'square', photos: SQUARE_CHURCH, render: fakeRender(),
+      verify: async (png) => (png.includes('type-only') ? ['no QR code could be read from type-only'] : []) }),
+    /JHO_GoFundMe_Square_type-only_2160x2160\.png failed its check: no QR code could be read/);
+    assert.deepEqual(await readdir(dir), [], 'no PNG or HTML was moved, and no temp folder is left');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('minTextFontPx and qrOverlapProblems on a probe (real Chromium): the smallest text size is reported, and a line over the QR is flagged', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-probe-'));
+  const page = (overlay) => `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0">`
+    + `<div class="ig-artboard" style="position:relative;width:1080px;height:1080px;overflow:hidden;background:#fff;font-family:Arial">`
+    + `<div style="position:absolute;left:100px;top:100px;font-size:28px">Scan to give</div>`
+    + `<div data-qr style="position:absolute;left:100px;top:300px;width:220px;height:220px;background:#000"></div>`
+    + (overlay ? `<div style="position:absolute;left:120px;top:320px;font-size:28px">over the code</div>` : '')
+    + `</div></body></html>`;
+  // renderPage takes the assertion problems as an array, so the measured values are kept in closure variables.
+  const run = async (overlay) => {
+    const seen = {};
+    await renderPage({
+      root: DS_ROOT, pagePath: '/gfm-square-probe.html', html: page(overlay), width: 1080, height: 1080,
+      viewport: { width: 1080, height: 1080 }, scale: 1, selector: '.ig-artboard', png: path.join(dir, 'probe.png'),
+      requireFonts: [], dc: false, imageTimeoutMs: 3000,
+      assertions: async (pg) => {
+        seen.min = await minTextFontPx(pg);
+        seen.over = await qrOverlapProblems(pg);
+        return [];
+      },
+    });
+    return seen;
+  };
+  try {
+    const clean = await run(false);
+    assert.equal(clean.min, 28);
+    assert.deepEqual(clean.over, []);
+    const bad = await run(true);
+    assert.match(bad.over.join(';'), /"over the code" overlaps the QR code/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Playwright: fontSizeProblems flags a 27 px line on the square and passes 28 px, with the phone-size note', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-font-'));
+  const probe = (size) => `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0">`
+    + `<div class="ig-artboard" style="position:relative;width:1080px;height:1080px;overflow:hidden;background:#fff;font-family:Arial">`
+    + `<div style="position:absolute;left:96px;top:300px;font-size:${size}px">Help us reach $10,000</div></div></body></html>`;
+  const run = (size) => renderPage({
+    root: DS_ROOT, pagePath: '/gfm-square-font-probe.html', html: probe(size), width: 1080, height: 1080,
+    viewport: { width: 1080, height: 1080 }, scale: 1, selector: '.ig-artboard', png: path.join(dir, 'probe.png'),
+    requireFonts: [], dc: false, imageTimeoutMs: 3000,
+    assertions: async (pg) => fontSizeProblems(pg, SQUARE_MIN_TEXT_CSS, SQUARE_FONT_NOTE),
+  });
+  try {
+    await assert.rejects(run(27), new RegExp(`"Help us reach \\$10,000" is 27px, below the 28px minimum \\(shown on a 390 pt phone`));
+    await run(28);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the square goal line is refused at build time when declared under 28 px, before any render', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-small-'));
+  try {
+    const small = { ...SQUARE_VARIANTS[1], id: 'small-goal', goalSize: 27 };
+    let renders = 0;
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'square', schemes: [small], render: async () => { renders++; }, verify: async () => [] }),
+      /square small-goal refused: goalSize 27px is below the 28px minimum/);
+    assert.equal(renders, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('square set: the QR quiet zone is one constant, shared by the module-size check and the rendered tile', () => {
+  assert.equal(QR_QUIET_MODULES, QR_QUIET, 'the size rule and qrSvg read the same quiet zone');
+  const [g] = buildSquare(DSP, [SQUARE_VARIANTS[1]], undefined, copyFor(validateCampaign(DEFAULT_CAMPAIGN)));
+  assert.ok(g.html.includes(qrSvg(PUBLIC_URL, { ...QR_OPTS, quiet: QR_QUIET_MODULES })), 'the tile is drawn with that quiet zone');
+});
+
+test('square set: refuses to render without a verify hook (the QR decode gate), before any render', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-noverify-'));
+  try {
+    let renders = 0;
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'square', photos: SQUARE_CHURCH, render: async () => { renders++; } }),
+      /the square set needs a verify hook \(the QR decode gate\); refusing to render without one/);
+    assert.equal(renders, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('stageDir: the files are written to the staging folder, outDir gets nothing, and the HTML links are relative to outDir (where they end up)', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-stage-'));
+  const outDir = path.join(base, 'out');
+  const stageDir = path.join(base, 'stage');
+  try {
+    await mkdir(outDir); await mkdir(stageDir);
+    const out = await renderGofundmeCover({ outDir, stageDir, set: 'square', photos: SQUARE_CHURCH, render: fakeRender(),
+      verify: async () => [] });
+    assert.deepEqual(await readdir(outDir), [], 'nothing reached outDir');
+    assert.ok((await readdir(stageDir)).includes('JHO_GoFundMe_Square_type-only_2160x2160.png'));
+    assert.ok(out[0].png.startsWith(stageDir), 'the results point at the staged files');
+    const html = await readFile(path.join(stageDir, 'JHO_GoFundMe_Square_photo-wordmark_2160x2160.html'), 'utf8');
+    const dsRel = path.relative(outDir, await realpath(DS_ROOT)).split(path.sep).join('/');
+    assert.ok(html.includes(`${dsRel}/assets/photos/orchestra.jpg`), 'the photo link is relative to the final folder');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('Playwright: the Wordmark is measured on the rendered page: its host and every text span compute to the declared height; a wrong declared height is flagged', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-square-wm-'));
+  try {
+    const v = SQUARE_VARIANTS[1];
+    const [g] = buildSquare('.', [v], undefined);
+    const seen = {};
+    await renderPage({
+      root: DS_ROOT, pagePath: '/' + g.name + '.html', html: g.html, width: 1080, height: 1080,
+      viewport: { width: 1080, height: 1080 }, scale: 1, selector: '.ig-artboard', png: path.join(dir, 'wm.png'),
+      assertions: async (pg) => {
+        seen.marks = await measureWordmarks(pg);
+        seen.right = await wordmarkProblems(pg, v.wordmarkH);
+        seen.wrong = await wordmarkProblems(pg, v.wordmarkH - 8);
+        return [];
+      },
+    });
+    assert.equal(seen.marks.length, 1, 'one wordmark on the artboard');
+    assert.equal(seen.marks[0].hostPx, v.wordmarkH, 'the host font-size is the measured height');
+    assert.ok(seen.marks[0].spanPx.length >= 3, 'the text lives in its child spans (light DOM, no shadow root)');
+    assert.deepEqual(seen.marks[0].spanPx, seen.marks[0].spanPx.map(() => v.wordmarkH), 'each span measures the same');
+    assert.deepEqual(seen.right, []);
+    assert.match(seen.wrong.join(';'), new RegExp(`renders at ${v.wordmarkH}px, declared ${v.wordmarkH - 8}px`));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

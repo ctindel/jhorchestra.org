@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -383,5 +383,47 @@ test('renderGiving fails when a PNG is not the expected size', async () => {
     await assert.rejects(renderGiving({ outDir: dir, url: GIVE_URL, render: wrong }), /expected 1080x1080|expected 1080x1920/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('checkGiveUrl: the link must already be canonical: a :443 port, an uppercase host, or a bare ? or # is refused, the public link passes', () => {
+  assert.equal(checkGiveUrl(GIVE_URL), GIVE_URL);
+  assert.throws(() => checkGiveUrl('https://www.gofundme.com:443/f/jhorchestra-20262027-season'), /must not carry a port|must be canonical/);
+  assert.throws(() => checkGiveUrl('https://WWW.gofundme.com/f/jhorchestra-20262027-season'), /must be canonical \(https:\/\/www\.gofundme\.com\/f\/jhorchestra-20262027-season\)/);
+  assert.throws(() => checkGiveUrl('https://www.gofundme.com/f/jhorchestra-20262027-season?'), /must not end in a bare \? or #/);
+  assert.throws(() => checkGiveUrl('https://www.gofundme.com/f/jhorchestra-20262027-season#'), /must not end in a bare \? or #/);
+});
+
+test('renderGiving verify hook: runs on each rendered PNG before anything moves; a failure leaves outDir with no PNG or HTML', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'giving-verify-'));
+  try {
+    const seen = [];
+    await assert.rejects(renderGiving({
+      outDir: dir, url: GIVE_URL, render: async (opts) => fakeOk(opts),
+      verify: async (png) => { seen.push(path.basename(png)); return seen.length === 3 ? ['no QR code could be read from x.png'] : []; },
+    }), /failed its check: no QR code could be read/);
+    assert.equal(seen.length, 3, 'verify ran in order until the failing graphic');
+    assert.deepEqual(await readdir(dir), [], 'nothing was moved into outDir');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('renderGiving stageDir: the files go to the staging folder, outDir gets nothing, and the HTML links stay relative to outDir', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'giving-stage-'));
+  const outDir = path.join(base, 'out');
+  const stageDir = path.join(base, 'stage');
+  try {
+    await mkdir(outDir); await mkdir(stageDir);
+    const results = await renderGiving({ outDir, stageDir, url: GIVE_URL, render: async (opts) => fakeOk(opts), verify: async () => [] });
+    assert.deepEqual(await readdir(outDir), []);
+    assert.equal((await readdir(stageDir)).filter((n) => n.endsWith('.png')).length, 4);
+    assert.ok(results.every((r) => r.png.startsWith(stageDir)));
+    const { readFile, realpath } = await import('node:fs/promises');
+    const html = await readFile(path.join(stageDir, 'JHO_2026-12-01_GivingTuesday-A_1x1.html'), 'utf8');
+    const dsRel = path.relative(outDir, await realpath(path.resolve(REPO, 'design-system'))).split(path.sep).join('/');
+    assert.ok(html.includes(`${dsRel}/`), 'the HTML link is relative to the final folder');
+  } finally {
+    await rm(base, { recursive: true, force: true });
   }
 });

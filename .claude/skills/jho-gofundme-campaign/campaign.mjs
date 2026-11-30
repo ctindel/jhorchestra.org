@@ -60,6 +60,9 @@ export function publicUrlProblems(url) {
   let u;
   try { u = new URL(url); } catch { return [`publicUrl is not a URL: ${JSON.stringify(url)}`]; }
   const p = [];
+  // The QR encodes this exact string, so it must already be the canonical form (no :443, no uppercase host, no bare ? or #).
+  if (u.href !== url) p.push(`publicUrl must be canonical (${u.href}), got ${JSON.stringify(url)}`);
+  if (/[?#]$/.test(url)) p.push('publicUrl must not end in a bare ? or #');
   if (u.protocol !== 'https:') p.push(`publicUrl must be https, got ${u.protocol}`);
   if (!GOFUNDME_HOSTS.has(u.hostname)) p.push(`publicUrl must be on gofundme.com, got ${u.hostname}`);
   if (u.username || u.password) p.push('publicUrl must not carry a username or password');

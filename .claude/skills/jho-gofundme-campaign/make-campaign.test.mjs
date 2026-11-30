@@ -5,13 +5,16 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CampaignError, copyFor, validateCampaign } from './campaign.mjs';
-import { manualChecklist, parseCampaignArgs, photoProblems, plannedGraphics, runCampaign } from './make-campaign.mjs';
+import {
+  DECODE_SCRIPT, decodeQrPng, manualChecklist, parseCampaignArgs, plannedGraphics, publishStage, qrVerifyProblems, retarget, runCampaign,
+} from './make-campaign.mjs';
+import { campaignPhotoProblems } from './gate.mjs';
 
 const PR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../pr');
 
@@ -24,7 +27,7 @@ const loadFrom = (c) => async () => validateCampaign(c);
 
 /** Records the calls the driver makes to the renderers. */
 function recorder() {
-  const calls = { cover: [], giving: [], resolve: [] };
+  const calls = { cover: [], square: [], giving: [], resolve: [] };
   return {
     calls,
     deps: {
@@ -33,7 +36,7 @@ function recorder() {
       realpathFn: async (p) => p,
       readPhotosFn: async (dir, names) => ({ church: `data:image/jpeg;base64,${dir.length}${names.join()}` }),
       resolveOut: async (arg, fallback) => { calls.resolve.push([arg, fallback]); return arg ?? fallback; },
-      renderCoverFn: async (o) => { calls.cover.push(o); return o.schemes.map((s) => ({ id: s.id })); },
+      renderCoverFn: async (o) => { (o.set === 'square' ? calls.square : calls.cover).push(o); return o.schemes.map((s) => ({ id: s.id })); },
       renderGivingFn: async (o) => { calls.giving.push(o); return [{ graphic: 'GivingTuesday-A' }]; },
     },
   };
@@ -80,16 +83,16 @@ test('a missing photo file refuses the run, dry run included in its report', asy
   assert.match(dry.problems.join('\n'), /is missing in design-system/);
 });
 
-test('photoProblems refuses a symlink (lstat), and a real path that resolves outside assets/photos', async () => {
-  const link = await photoProblems('assets/photos/orchestra.jpg', {
+test('campaignPhotoProblems refuses a symlink (lstat), and a real path that resolves outside assets/photos', async () => {
+  const link = await campaignPhotoProblems('assets/photos/orchestra.jpg', {
     dsRoot: '/ds', lstatFn: async () => ({ isSymbolicLink: () => true, isFile: () => false }), realpathFn: async (p) => p,
   });
   assert.match(link.join(), /is a symbolic link: refused/);
-  const escape = await photoProblems('assets/photos/orchestra.jpg', {
+  const escape = await campaignPhotoProblems('assets/photos/orchestra.jpg', {
     dsRoot: '/ds', lstatFn: present, realpathFn: async (p) => (p.endsWith('orchestra.jpg') ? '/etc/orchestra.jpg' : p),
   });
   assert.match(escape.join(), /resolves outside design-system\/assets\/photos/);
-  assert.deepEqual(await photoProblems('assets/photos/orchestra.jpg', { dsRoot: '/ds', lstatFn: present, realpathFn: async (p) => p }), []);
+  assert.deepEqual(await campaignPhotoProblems('assets/photos/orchestra.jpg', { dsRoot: '/ds', lstatFn: present, realpathFn: async (p) => p }), []);
 });
 
 test('a real symlink planted at the photo path, in a throwaway design-system copy, is refused and the run does not render', async () => {
@@ -166,4 +169,185 @@ test('plannedGraphics: the church-photo variant is skipped without --photos, and
   assert.deepEqual(without.giving, [
     'JHO_2026-12-01_GivingTuesday-A_1x1', 'JHO_2026-12-01_GivingTuesday-A_9x16', 'JHO_2026-12-01_GivingTuesday-B_1x1', 'JHO_2026-12-01_GivingTuesday-B_9x16',
   ]);
+});
+
+test('plannedGraphics: the three square graphics are named at 2160x2160; the church-photo square is skipped without --photos', () => {
+  const copy = copyFor(confirmed);
+  const without = plannedGraphics(copy, { hasPhotos: false });
+  assert.deepEqual(without.square.map((g) => g.name), [
+    'JHO_GoFundMe_Square_photo-wordmark_2160x2160',
+    'JHO_GoFundMe_Square_type-only_2160x2160',
+    'JHO_GoFundMe_Square_action-photo_2160x2160',
+  ]);
+  assert.match(without.square.find((g) => g.id === 'action-photo').skipped, /needs --photos/);
+  assert.equal(plannedGraphics(copy, { hasPhotos: true }).square.find((g) => g.id === 'action-photo').skipped, undefined);
+});
+
+test('a real run renders the square set with the campaign copy and a verify hook; the church square waits for --photos', async () => {
+  const rec = recorder();
+  const decoded = [];
+  const deps = { ...rec.deps, loadCampaignFn: loadFrom(confirmed), decodeQrFn: async (png) => { decoded.push(png); return ['https://www.gofundme.com/f/jhorchestra-20262027-season']; } };
+  const r = await runCampaign({ data: EXAMPLE }, deps);
+  assert.equal(rec.calls.square.length, 1);
+  assert.equal(rec.calls.square[0].set, 'square');
+  assert.deepEqual(rec.calls.square[0].schemes.map((s) => s.id), ['photo-wordmark', 'type-only']);
+  assert.equal(rec.calls.square[0].copy.url, 'https://www.gofundme.com/f/jhorchestra-20262027-season');
+  assert.equal(typeof rec.calls.square[0].verify, 'function');
+  assert.deepEqual(r.results.square.map((x) => x.id), ['photo-wordmark', 'type-only']);
+  // The verify hook is what renderGofundmeCover calls on each temp PNG; it runs the QR decode on that file.
+  assert.deepEqual(await rec.calls.square[0].verify('/tmp/any.png', {}), []);
+  assert.deepEqual(decoded, ['/tmp/any.png']);
+});
+
+test('a square PNG that does not decode to the public link fails the run (the verify hook reports it)', async () => {
+  const rec = recorder();
+  // A renderer that runs the verify hook the way renderGofundmeCover does, so the refusal reaches the driver.
+  const deps = { ...rec.deps, loadCampaignFn: loadFrom(confirmed),
+    renderCoverFn: async (o) => {
+      if (o.set !== 'square') return [];
+      for (const s of o.schemes) {
+        const problems = await o.verify(`${s.id}.png`, s);
+        if (problems.length) throw new Error(problems.join('; '));
+      }
+      return [];
+    },
+    decodeQrFn: async () => ['https://www.gofundme.com/f/some-other-page'] };
+  await assert.rejects(runCampaign({ data: EXAMPLE }, deps), /decodes to https:\/\/www\.gofundme\.com\/f\/some-other-page, not https:\/\/www\.gofundme\.com\/f\/jhorchestra-20262027-season/);
+});
+
+test('qrVerifyProblems: exactly the public link passes; no code, a different link, or an extra code fails', async () => {
+  const url = 'https://www.gofundme.com/f/jhorchestra-20262027-season';
+  assert.deepEqual(await qrVerifyProblems('/x/a.png', url, async () => [url]), []);
+  assert.deepEqual(await qrVerifyProblems('/x/a.png', url, async () => [url, url]), [], 'two reads of the same link');
+  assert.match((await qrVerifyProblems('/x/a.png', url, async () => []))[0], /no QR code could be read from a\.png/);
+  assert.match((await qrVerifyProblems('/x/a.png', url, async () => [url, 'https://example.com']))[0], /decodes to https:\/\/example\.com, not/);
+  assert.match((await qrVerifyProblems('/x/a.png', url, async () => ['https://www.gofundme.com/manage/x']))[0], /decodes to .*manage/);
+});
+
+test('decodeQrPng: exit 0 gives the payloads; exit 3 (no code) gives none; exit 1 (Vision error), exit 2 (unreadable) and a missing reader each throw a distinct message', async () => {
+  const dark = { platform: 'darwin' };
+  const ok = async (cmd, args) => { assert.equal(cmd, '/usr/bin/swift'); assert.deepEqual(args, [DECODE_SCRIPT, '/x/a.png']); return { stdout: 'https://www.gofundme.com/f/jhorchestra-20262027-season\n' }; };
+  assert.deepEqual(await decodeQrPng('/x/a.png', { ...dark, run: ok }), ['https://www.gofundme.com/f/jhorchestra-20262027-season']);
+  const none = async () => { const e = new Error('exit 3'); e.code = 3; throw e; };
+  assert.deepEqual(await decodeQrPng('/x/a.png', { ...dark, run: none }), [], 'no QR found is an empty list, not an error');
+  const vision = async () => { const e = new Error('exit 1'); e.code = 1; throw e; };
+  await assert.rejects(decodeQrPng('/x/a.png', { ...dark, run: vision }), /Vision failed on a\.png \(a reader error, not a missing code\)/);
+  const unreadable = async () => { const e = new Error('exit 2'); e.code = 2; throw e; };
+  await assert.rejects(decodeQrPng('/x/a.png', { ...dark, run: unreadable }), /the reader could not open a\.png/);
+  const missing = async () => { const e = new Error('spawn'); e.code = 'ENOENT'; throw e; };
+  await assert.rejects(decodeQrPng('/x/a.png', { ...dark, run: missing }), /could not run \/usr\/bin\/swift for a\.png/);
+  assert.ok(existsSync(DECODE_SCRIPT), 'the Vision reader script is in the skill folder');
+});
+
+test('decodeQrPng: needs an absolute path, and refuses on a platform without macOS Vision before it runs anything', async () => {
+  let ran = 0;
+  const run = async () => { ran++; return { stdout: '' }; };
+  await assert.rejects(decodeQrPng('relative/a.png', { platform: 'darwin', run }), /needs an absolute path/);
+  await assert.rejects(decodeQrPng('/x/a.png', { platform: 'linux', run }), /needs macOS \(Vision via \/usr\/bin\/swift\)/);
+  assert.equal(ran, 0, 'no reader was started');
+});
+
+test('publishStage: only the staged PNG and HTML files move into the output folder, and a symlink target is refused before any move', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'gfm-publish-'));
+  try {
+    const stage = path.join(base, 'stage');
+    const out = path.join(base, 'out');
+    await mkdir(stage); await mkdir(out);
+    await writeFile(path.join(stage, 'a.png'), 'png');
+    await writeFile(path.join(stage, 'a.html'), 'html');
+    await writeFile(path.join(stage, 'notes.txt'), 'not published');
+    assert.deepEqual(await publishStage(stage, out), ['a.html', 'a.png']);
+    assert.deepEqual((await readdir(out)).sort(), ['a.html', 'a.png']);
+    assert.deepEqual(await readdir(stage), ['notes.txt'], 'only the publishable files were moved');
+    // A symlink where a file should go is refused before anything moves.
+    await writeFile(path.join(stage, 'b.png'), 'png');
+    await symlink(path.join(base, 'elsewhere'), path.join(out, 'b.png'));
+    await assert.rejects(publishStage(stage, out), /refusing to write .*b\.png: it is a symbolic link/);
+    assert.ok((await readdir(stage)).includes('b.png'), 'b.png was not moved');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('a failed QR decode in ANY set publishes nothing: every set renders into one staging folder, and the output folder is untouched', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'gfm-stage-'));
+  const outDir = path.join(base, 'pr-out');
+  try {
+    await mkdir(outDir);
+    const rec = recorder();
+    const staged = [];
+    // Fake renderers that write their real files into the staging folder they are given, then run the verify hook.
+    const writeInto = async (dir, name) => { await writeFile(path.join(dir, name + '.png'), 'png'); await writeFile(path.join(dir, name + '.html'), 'html'); staged.push(name); };
+    const deps = { ...rec.deps, loadCampaignFn: loadFrom(confirmed), resolveOut: async () => outDir,
+      renderCoverFn: async (o) => {
+        await writeInto(o.stageDir, `cover-${o.set}`);
+        if (o.verify) for (const s of o.schemes) { const p = await o.verify(path.join(o.stageDir, `${s.id}.png`), s); if (p.length) throw new Error(p.join('; ')); }
+        return [];
+      },
+      renderGivingFn: async (o) => { await writeInto(o.stageDir, 'giving'); return []; },
+      decodeQrFn: async () => ['https://www.gofundme.com/f/some-other-page'] };
+    // The square set decodes to the wrong link: the run must fail, with nothing in outDir and no staging folder left behind.
+    await assert.rejects(runCampaign({ data: EXAMPLE }, deps), /decodes to https:\/\/www\.gofundme\.com\/f\/some-other-page/);
+    assert.deepEqual(await readdir(outDir), [], 'nothing was published');
+    assert.deepEqual(await readdir(base), ['pr-out'], 'the staging folder was removed');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('a clean run publishes every set at once: all staged files reach the output folder, and the staging folder is gone', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'gfm-publish-all-'));
+  const outDir = path.join(base, 'pr-out');
+  try {
+    await mkdir(outDir);
+    const rec = recorder();
+    const deps = { ...rec.deps, loadCampaignFn: loadFrom(confirmed), resolveOut: async () => outDir,
+      renderCoverFn: async (o) => {
+        await writeFile(path.join(o.stageDir, `${o.set}.png`), 'png');
+        if (o.set === 'cover720') {
+          await writeFile(path.join(o.stageDir, 'cover720.html'), 'html');
+          return [{ id: 'cover720', png: path.join(o.stageDir, 'cover720.png'), html: path.join(o.stageDir, 'cover720.html') }];
+        }
+        await writeFile(path.join(o.stageDir, `${o.set}.html`), 'html');
+        if (o.verify) for (const s of o.schemes) await o.verify(path.join(o.stageDir, `${s.id}.png`), s);
+        return [];
+      },
+      renderGivingFn: async (o) => { await writeFile(path.join(o.stageDir, 'giving.png'), 'png'); return []; },
+      decodeQrFn: async () => ['https://www.gofundme.com/f/jhorchestra-20262027-season'] };
+    const r = await runCampaign({ data: EXAMPLE }, deps);
+    assert.deepEqual(r.published, ['cover720.html', 'cover720.png', 'giving.png', 'square.html', 'square.png']);
+    assert.deepEqual((await readdir(outDir)).sort(), r.published);
+    assert.deepEqual(await readdir(base), ['pr-out'], 'the staging folder is removed after the publish');
+    assert.equal(r.results.cover[0].png, path.join(outDir, 'cover720.png'), 'the reported path is where the file now is, not the removed staging folder');
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test('the SKIPPED report names the skipped square graphic (action-photo without --photos), as well as the cover720 one', async () => {
+  const rec = recorder();
+  const r = await runCampaign({ data: EXAMPLE }, { ...rec.deps, loadCampaignFn: loadFrom(confirmed) });
+  assert.match(r.skipped.join('\n'), /JHO_GoFundMe_Cover720_action-photo_2560x1440: needs --photos/);
+  assert.match(r.skipped.join('\n'), /JHO_GoFundMe_Square_action-photo_2160x2160: needs --photos/);
+});
+
+test('the checklist prints the campaign title and organizer without control characters', () => {
+  const hostile = { ...validateCampaign(confirmed), title: 'Support\u001b[2J the season\u0007', organizer: 'Chad\u0000 Tindel' };
+  const text = manualChecklist(hostile, copyFor(confirmed), '/repo/pr', 'c.json').join('\n');
+  assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f]/, 'no control character (the line breaks between items are kept)');
+  assert.match(text, /title "Support\[2J the season"/);
+  assert.match(text, /organizer Chad Tindel/);
+});
+
+test('the checklist names the square graphics and says what the decode check covers', () => {
+  const list = manualChecklist(validateCampaign(confirmed), copyFor(confirmed), '/repo/pr/20261201_GivingTuesday', 'campaign.2026-2027.json');
+  const text = list.join('\n');
+  assert.match(text, /JHO_GoFundMe_Square_photo-wordmark_2160x2160\.png/);
+  assert.match(text, /decoded to https:\/\/www\.gofundme\.com\/f\/jhorchestra-20262027-season at render time/);
+});
+
+test('retarget: a staged path is rewritten to the output folder; an unstaged entry and a non-object entry are unchanged', () => {
+  const out = retarget([{ id: 'a', png: '/o/.stage/a.png', html: '/o/.stage/a.html' }, { id: 'b', png: '/elsewhere/b.png' }, 'x'], '/o/.stage', '/o');
+  assert.deepEqual(out, [{ id: 'a', png: '/o/a.png', html: '/o/a.html' }, { id: 'b', png: '/elsewhere/b.png', html: undefined }, 'x']);
+  assert.deepEqual(retarget(undefined, '/s', '/o'), []);
 });

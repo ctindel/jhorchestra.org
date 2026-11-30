@@ -1,6 +1,6 @@
 ---
 name: jho-gofundme-campaign
-description: Yearly Jackson Heights Orchestra GoFundMe campaign. Validates a per-season campaign data file, renders the cover720 cover and the Giving Tuesday graphics (via jho-instagram), checks the QR code and the 720x405 slot, uploads the finalized set to the season's Drive GoFundMe folder (dry run by default), and prints the manual steps (GoFundMe campaign creation and cover upload, donate page, archive, launch posts). Use when setting up a new season's campaign, regenerating its graphics, or checking the campaign's links. Never calls GoFundMe, Squarespace or Asana.
+description: Yearly Jackson Heights Orchestra GoFundMe campaign. Validates a per-season campaign data file, renders the cover720 cover, the square social set and the Giving Tuesday graphics (via jho-instagram), decodes each square QR with macOS Vision and checks the 720x405 slot, uploads the finalized set to the season's Drive GoFundMe folder (dry run by default), and prints the manual steps (GoFundMe campaign creation and cover upload, donate page, archive, launch posts). Use when setting up a new season's campaign, regenerating its graphics, or checking the campaign's links. Never calls GoFundMe, Squarespace or Asana.
 ---
 
 # jho-gofundme-campaign
@@ -61,10 +61,13 @@ Run from the repo root. Replace `<file>` with `.claude/skills/jho-gofundme-campa
 2. **Validate (no render).**
    `node .claude/skills/jho-gofundme-campaign/make-campaign.mjs --data <file> --dry-run`
    It lists the outputs and any BLOCKED problems. A bad file, a missing photo, or an unconfirmed photo are all reported.
-3. **Render.** After the photo is confirmed:
+3. **Render.** After the photo is confirmed. Every set renders into one staging folder inside `pr/`; nothing is published until
+   every set has rendered and every square and Giving Tuesday PNG has decoded to exactly the public link. Then all files move in at
+   once. A failure at any step removes the staging folder and publishes nothing.
    `node .claude/skills/jho-gofundme-campaign/make-campaign.mjs --data <file>`
-   Optional `--photos <dir>` (a folder outside the repo with `church.jpg`) adds the cover720 action-photo variant. Without it,
-   that variant is skipped and the report says so. Output goes to `pr/<Giving Tuesday yyyymmdd>_GivingTuesday/` (gitignored).
+   Optional `--photos <dir>` (a folder outside the repo with `church.jpg`) adds the cover720 action-photo variant and the square
+   action-photo variant. Without it, those variants are skipped and the report says so. The three square PNGs (1:1, 2160x2160, with
+   the QR) are decoded with macOS Vision before they move into place: each must read exactly the campaign's public link, or the run fails. Output goes to `pr/<Giving Tuesday yyyymmdd>_GivingTuesday/` (gitignored).
    The four Giving Tuesday graphics took about 15 seconds in total. Rendering needs network access to the CDN and the fonts
    (the page loads React and the fonts from there); no GoFundMe, Drive or Squarespace call is made.
 4. **Other GoFundMe extras (optional, 16:9).** The colour-scheme set and the action-photo set, from jho-instagram:
@@ -79,13 +82,17 @@ Run from the repo root. Replace `<file>` with `.claude/skills/jho-gofundme-campa
 7. **Upload to Drive, dry run first.**
    `node .claude/skills/jho-gofundme-campaign/upload-drive.mjs --data <file>` makes one read-only Drive listing of the season
    parent, to confirm that the campaign's GoFundMe folder is a folder under it, and prints that folder's name. It then lists the
-   seven finalized files, each checked (a regular PNG, magic bytes, at most 20 MB, no symlink). Only after the user approves,
-   add `--execute`. The exit code is 1 on any problem or any failed upload; files after a failure are reported `not-attempted`.
-   Existing same-named files are skipped, never overwritten. Only the cover720 graphics and the four Giving Tuesday graphics
-   are uploaded: not the experiments, not the HTML.
+   eight files of the set, each checked (a regular PNG, magic bytes, at most 20 MB, read through O_NOFOLLOW, no symlink). The
+   plan refuses until `photo.confirmed` is true (or `--allow-unconfirmed-photo`). Every square and Giving Tuesday PNG must decode,
+   with macOS Vision, to exactly the public link: the plan checks it, and the upload decodes a private copy of the same bytes it
+   sends. The two action-photo variants are part of the set only with `--photos <dir>` (the flag make-campaign takes); without it
+   they are listed as EXCLUDED with the reason, not required. Only after the user approves, add `--execute`. The exit code is 1 on
+   any problem or any failed upload; files after a failure are reported `not-attempted`. An existing same-named file is skipped,
+   never overwritten, and the run exits 1 naming it, unless `--allow-existing` is given. Only the 10 files with `--photos`
+   (or 8 without) are uploaded: not the experiments, not the HTML.
 8. **GoFundMe (manual, A021 to A023).** Create the campaign if it does not exist, with the title, the goal and the organizer
    from the file. Check that the public link is the `/f/` page. Upload the cover (`photo-wordmark` from cover720) to the cover
-   slot, and up to five 16:9 extras. The Giving Tuesday squares and stories are not 16:9, so they are not GoFundMe extras.
+   slot, and up to five 16:9 extras. The Giving Tuesday squares and stories are not 16:9, so they are not GoFundMe extras. The square social graphics (`photo-wordmark`, `type-only`, `action-photo` from `square`, named `JHO_GoFundMe_Square_<id>_2160x2160.png`) are for members to post on Instagram and Facebook feeds and WhatsApp. They are 1:1, so not GoFundMe extras either.
 9. **Archive the old campaign (A025)** before launch, then **update the donate page (A026)**: Hugo `content/en/donate.md` and the
    live Squarespace donate page (`jho-squarespace`, Not Linked page, Code block). Confirm both show the new link.
 10. **Launch (A027-A029):** Instagram, Facebook and X posts, the Mailchimp launch email, then the amplify email. Giving
@@ -117,6 +124,7 @@ The annual due dates for each item are in `jho-concert-cycle/annual.json`: ancho
 
 - Schema and copy: `node --test .claude/skills/jho-gofundme-campaign/campaign.test.mjs` (the example equals the defaults; the
   Giving Tuesday date is computed; the public link refuses `/manage/`; a 2027-2028 run shows its own season, with no 2026 text).
+- Square QR: each PNG is decoded with macOS Vision (`decode-qr.swift`) by make-campaign, through the render's verify hook, before it is moved. The decode is also one line per PNG: `swift .claude/skills/jho-gofundme-campaign/decode-qr.swift <png>`.
 - Driver and upload: `node --test .claude/skills/jho-gofundme-campaign/make-campaign.test.mjs .claude/skills/jho-gofundme-campaign/upload-drive.test.mjs`.
   Injected renderers and file checks, so nothing renders and nothing is sent.
 - Generators: the byte-for-byte check of the 2026-2027 output. The Giving Tuesday PNGs and the cover720 PNGs from a `--data` run were
@@ -129,9 +137,10 @@ The annual due dates for each item are in `jho-concert-cycle/annual.json`: ancho
 |---|---|
 | `campaign.mjs` | Schema, validation, the public-link rule, `copyFor` (the text the graphics show), `DEFAULT_COPY` |
 | `campaign.2026-2027.json` | The checked-in example and the defaults |
-| `make-campaign.mjs` | The driver: validate, dry run, render cover720 and Giving Tuesday, print the checklist |
-| `upload-drive.mjs` | Drive upload of the finalized set, dry run unless `--execute` |
-| `decode-qr.swift` | macOS Vision QR read, for the QR check |
-| `campaign.test.mjs`, `make-campaign.test.mjs`, `upload-drive.test.mjs` | Tests (no network, no render) |
+| `make-campaign.mjs` | The driver: validate, dry run, render cover720, square and Giving Tuesday into one staging folder, publish only after every QR decode passes; print the checklist |
+| `gate.mjs` | The shared gates (no import of the driver, so no cycle): `decodeQrPng` (`/usr/bin/swift`, macOS only, exit codes 0/3/1/2 mapped to distinct messages), `qrVerifyProblems`, `qrVerifyBytes`, `campaignPhotoProblems`, `photoConfirmProblems`, `readRegularFileNoFollow`, `printable` |
+| `upload-drive.mjs` | Drive upload of the finalized set (QR decode of the bytes sent, photo confirmation gate, loud skip report), dry run unless `--execute` |
+| `decode-qr.swift` | macOS Vision QR read. Exit 0 read, 3 no QR found, 1 Vision error, 2 usage or unreadable image |
+| `campaign.test.mjs`, `gate.test.mjs`, `make-campaign.test.mjs`, `upload-drive.test.mjs` | Tests (no network, no render; the decode is injected) |
 | `../jho-instagram/make-giving.mjs`, `../jho-instagram/make-gofundme-cover.mjs` | The generators, with `--data` |
 | `../jho-concert-cycle/annual.json` | Annual items A012 and A020-A031, with the season anchors |

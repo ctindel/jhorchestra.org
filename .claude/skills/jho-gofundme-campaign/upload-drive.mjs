@@ -3,21 +3,32 @@
  * jho-gofundme-campaign — uploads the FINALIZED campaign set to the season's Drive GoFundMe folder
  * ('<season> JHO Concerts / GoFundMe'). DRY RUN BY DEFAULT: without --execute nothing is written to Drive.
  *
- *   node .claude/skills/jho-gofundme-campaign/upload-drive.mjs --data <campaign.<season>.json> [--dir <rendered folder>]
- *   node .claude/skills/jho-gofundme-campaign/upload-drive.mjs --data <campaign.<season>.json> --execute
+ *   node .claude/skills/jho-gofundme-campaign/upload-drive.mjs --data <campaign.<season>.json> [--dir <rendered folder>] [--photos <dir>]
+ *   node .claude/skills/jho-gofundme-campaign/upload-drive.mjs --data <campaign.<season>.json> --execute [--allow-existing]
  *
  * Both modes read Drive once, to confirm the target: driveFolderIds.gofundme must be a folder that is a child of
  * driveFolderIds.seasonParent, and that parent must match jho-drive/folders.json. Only --execute writes.
- * The set is the cover720 graphics (3 variants) and the four Giving Tuesday Instagram graphics, as rendered by make-campaign.mjs.
- * Each file is checked before it is sent: a regular file (lstat, so a symlink is refused), a PNG (magic bytes 89 50 4E 47),
- * and at most 20 MB. An existing same-named file is skipped (replace off), never overwritten.
- * Exit code: 0 on success or a dry run; 1 on any problem, any failed upload, or a refused plan.
+ *
+ * The set (uploadSet): the cover720 graphics, the square graphics and the four Giving Tuesday graphics. The action-photo
+ * variants (cover720 and square) need church.jpg at render time, so they are in the set only with --photos <dir>, the same
+ * flag make-campaign takes. Without it they are excluded, and the plan says so. Every QR-bearing file (square and Giving
+ * Tuesday) must decode, with macOS Vision, to exactly the campaign's public link. The decode runs on the bytes that are
+ * uploaded (a private copy), and the upload sends those same bytes.
+ *
+ * Refused unless campaign.photo.confirmed is true, or --allow-unconfirmed-photo is given.
+ * Each file is checked before it is sent: a regular file, read through O_NOFOLLOW (a symlink is refused), a PNG (magic bytes
+ * 89 50 4E 47), and at most 20 MB. An existing same-named file is skipped (replace off), never overwritten. A skip is
+ * reported loudly by name, and the run exits 1 unless --allow-existing is given.
+ * Exit code: 0 on success or a dry run; 1 on any problem, any failed upload, or an unallowed skip.
  */
 import { lstat, open } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadCampaign, copyFor, CampaignError } from './campaign.mjs';
-import { COVER720_VARIANTS, graphicName } from '../jho-instagram/make-gofundme-cover.mjs';
+import {
+  decodeQrPng, photoConfirmProblems, printable, qrVerifyBytes, qrVerifyProblems, readRegularFileNoFollow,
+} from './gate.mjs';
+import { COVER720_VARIANTS, graphicName, SQUARE_VARIANTS } from '../jho-instagram/make-gofundme-cover.mjs';
 import { defaultGivingOut, resolveGivingOutDir } from '../jho-instagram/make-giving.mjs';
 import { listChildren, loadFolders, uploadFile } from '../jho-drive/drive.mjs';
 
@@ -26,11 +37,35 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 export const MAX_BYTES = 20 * 1024 * 1024;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
 
-/** The local file names for the finalized set, from the copy (season-dated Giving Tuesday names). */
-export function finalNames(copy) {
+/** Files whose render needs church.jpg (the action-photo variants). */
+export function isChurchName(name) {
+  return /^JHO_GoFundMe_(Cover720|Square)_action-photo_/.test(name);
+}
+
+/** Files that carry a QR code and so must decode to the public link: the square and Giving Tuesday graphics. */
+export function isQrName(name) {
+  return /^JHO_GoFundMe_Square_|_GivingTuesday-/.test(name);
+}
+
+/**
+ * The file names for the set, from the copy, and the names excluded because they need --photos and it was not given.
+ * finalNames(copy) is every name the set can contain (with the church variants).
+ * @returns {{names: string[], excluded: Array<{name: string, reason: string}>}}
+ */
+export function uploadSet(copy, { withPhotos = false } = {}) {
   const cover = COVER720_VARIANTS.map((v) => `${graphicName(v.id, 'cover720')}.png`);
+  const square = SQUARE_VARIANTS.map((v) => `${graphicName(v.id, 'square')}.png`);
   const giving = ['A', 'B'].flatMap((v) => ['1x1', '9x16'].map((r) => `JHO_${copy.givingIso}_GivingTuesday-${v}_${r}.png`));
-  return [...cover, ...giving];
+  const all = [...cover, ...square, ...giving];
+  const names = withPhotos ? all : all.filter((n) => !isChurchName(n));
+  const excluded = withPhotos ? []
+    : all.filter(isChurchName).map((name) => ({ name, reason: 'the action-photo variant was not rendered with --photos (no church.jpg)' }));
+  return { names, excluded };
+}
+
+/** Every name the set can contain, with the church variants. */
+export function finalNames(copy) {
+  return uploadSet(copy, { withPhotos: true }).names;
 }
 
 /** Reads the first 4 bytes of a file. Injectable for tests. */
@@ -90,29 +125,46 @@ export async function resolveTarget(campaign, { folders, listChildrenFn = listCh
 }
 
 /**
- * The upload plan. Reads Drive once (resolveTarget) and checks every local file (checkFile). Writes nothing.
- * @returns {Promise<{folderId: string, folderName: string|null, season: string, files: Array<{name: string, path: string, bytes: number}>, problems: string[]}>}
+ * The upload plan. Reads Drive once (resolveTarget), checks every local file (checkFile), requires the photo to be confirmed,
+ * and decodes every QR-bearing file to the public link. Writes nothing. A missing church-dependent file gets a message that
+ * says why (the photos were not rendered), not a bare missing-file message.
+ * @returns {Promise<{folderId: string, folderName: string|null, season: string, url: string, files: Array<{name: string, path: string, bytes: number}>, excluded: Array<{name: string, reason: string}>, problems: string[]}>}
  */
-export async function planUpload(campaign, { dir, folders, listChildrenFn, lstatFn, readMagicFn } = {}) {
+export async function planUpload(campaign, { dir, folders, listChildrenFn, lstatFn, readMagicFn, withPhotos = false,
+  allowUnconfirmedPhoto = false, decodeFn = decodeQrPng } = {}) {
   const copy = copyFor(campaign);
   const target = await resolveTarget(campaign, { folders, listChildrenFn });
-  const problems = [...target.problems];
+  const problems = [...target.problems, ...photoConfirmProblems(campaign, { allow: allowUnconfirmedPhoto })];
+  const { names, excluded } = uploadSet(copy, { withPhotos });
   const files = [];
-  for (const name of finalNames(copy)) {
+  for (const name of names) {
     const p = path.join(dir, name);
     const c = await checkFile(p, name, { lstatFn, readMagicFn });
-    if (c.problems.length) problems.push(...c.problems);
-    else files.push({ name, path: p, bytes: c.bytes });
+    if (c.problems.length) {
+      problems.push(...c.problems.map((m) => (isChurchName(name) && /is missing/.test(m)
+        ? `${name} is missing: the action-photo variant needs --photos <dir> (church.jpg) when it was rendered; re-run make-campaign with --photos`
+        : m)));
+      continue;
+    }
+    files.push({ name, path: p, bytes: c.bytes });
+    if (isQrName(name)) {
+      try {
+        problems.push(...(await qrVerifyProblems(p, copy.url, decodeFn)));
+      } catch (e) {
+        problems.push(`${name}: QR decode failed (${e.message})`);
+      }
+    }
   }
-  return { folderId: campaign.driveFolderIds.gofundme, folderName: target.folderName, season: campaign.season, files, problems };
+  return { folderId: campaign.driveFolderIds.gofundme, folderName: target.folderName, season: campaign.season, url: copy.url, files, excluded, problems };
 }
 
 /**
- * Uploads the planned files in order. Each file is checked again right before it is sent (the folder could change between
- * the plan and the run). The first failure stops the run: that file is 'failed' and every later file is 'not-attempted'.
+ * Uploads the planned files in order. Each file is read once through O_NOFOLLOW and checked (size, PNG magic). A QR-bearing
+ * file is decoded from a private copy of exactly those bytes, and the upload sends those bytes. The first failure stops the
+ * run: that file is 'failed' and every later file is 'not-attempted'.
  * @returns {Promise<Array<{name: string, status: string, id?: string, error?: string}>>}
  */
-export async function executeUpload(plan, { upload = uploadFile, lstatFn, readMagicFn } = {}) {
+export async function executeUpload(plan, { upload = uploadFile, lstatFn, readMagicFn, decodeFn = decodeQrPng, readFn = readRegularFileNoFollow } = {}) {
   if (plan.problems.length) throw new CampaignError(`upload refused:\n${plan.problems.map((x) => `  - ${x}`).join('\n')}`);
   const results = [];
   for (let i = 0; i < plan.files.length; i++) {
@@ -120,7 +172,13 @@ export async function executeUpload(plan, { upload = uploadFile, lstatFn, readMa
     try {
       const c = await checkFile(f.path, f.name, { lstatFn, readMagicFn });
       if (c.problems.length) throw new Error(c.problems.join('; '));
-      const r = await upload(plan.folderId, f.path, { replace: false });
+      const bytes = await readFn(f.path, MAX_BYTES);
+      if (bytes.length < 4 || PNG_MAGIC.some((b, k) => bytes[k] !== b)) throw new Error(`${f.name} changed after the check: not a PNG`);
+      if (isQrName(f.name)) {
+        const qp = await qrVerifyBytes(f.name, bytes, plan.url, decodeFn);
+        if (qp.length) throw new Error(qp.join('; '));
+      }
+      const r = await upload(plan.folderId, f.path, { replace: false, data: bytes });
       results.push({ name: f.name, status: r.status, id: r.id });
     } catch (e) {
       results.push({ name: f.name, status: 'failed', error: e.message });
@@ -131,13 +189,17 @@ export async function executeUpload(plan, { upload = uploadFile, lstatFn, readMa
   return results;
 }
 
-/** Parses the flags. Unknown flags throw. */
+/** Parses the flags. Unknown flags throw. The boolean flags are present only when given. */
 export function parseUploadArgs(argv) {
   const o = { execute: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--execute') { o.execute = true; continue; }
-    if (!['--data', '--dir'].includes(a)) throw new Error(`upload-drive: unknown argument ${a} (only --data, --dir, --execute)`);
+    if (a === '--allow-existing') { o.allowExisting = true; continue; }
+    if (a === '--allow-unconfirmed-photo') { o.allowUnconfirmedPhoto = true; continue; }
+    if (!['--data', '--dir', '--photos'].includes(a)) {
+      throw new Error(`upload-drive: unknown argument ${a} (only --data, --dir, --photos, --execute, --allow-existing, --allow-unconfirmed-photo)`);
+    }
     const v = argv[i + 1];
     if (v === undefined || v.startsWith('--')) throw new Error(`upload-drive: ${a} needs a value`);
     o[a.slice(2)] = v;
@@ -156,10 +218,14 @@ export async function runUploadCli(argv, deps = {}) {
   const o = parseUploadArgs(argv);
   const campaign = await loadCampaignFn(o.data);
   const dir = await resolveGivingOutDir(o.dir, defaultGivingOut(copyFor(campaign)));
-  const plan = await planUpload(campaign, { dir, folders: await loadFoldersFn(), ...rest });
+  const plan = await planUpload(campaign, {
+    dir, folders: await loadFoldersFn(), withPhotos: o.photos !== undefined,
+    allowUnconfirmedPhoto: o.allowUnconfirmedPhoto === true, ...rest,
+  });
   const mode = o.execute ? 'EXECUTE' : 'DRY RUN (nothing uploaded; the Drive target was read only)';
-  log(`${mode}\nfolder: ${plan.folderName ?? '(name not resolved)'} (${plan.folderId}), under ${campaign.season} JHO Concerts\nfrom: ${dir}`);
+  log(`${mode}\nfolder: ${plan.folderName ? printable(plan.folderName) : '(name not resolved)'} (${plan.folderId}), under ${campaign.season} JHO Concerts\nfrom: ${dir}`);
   for (const f of plan.files) log(`  ${o.execute ? 'upload' : 'would upload'} ${f.name} (${f.bytes} bytes)`);
+  for (const x of plan.excluded) log(`  EXCLUDED ${x.name}: ${x.reason}`);
   if (plan.problems.length) {
     err(`PROBLEMS:\n${plan.problems.map((x) => `  - ${x}`).join('\n')}`);
     return 1;
@@ -167,7 +233,16 @@ export async function runUploadCli(argv, deps = {}) {
   if (!o.execute) return 0;
   const results = await executeUpload(plan, rest);
   log(JSON.stringify(results, null, 2));
-  return results.every((r) => r.status === 'uploaded' || r.status === 'replaced' || r.status === 'exists-skipped') ? 0 : 1;
+  const skipped = results.filter((r) => r.status === 'exists-skipped').map((r) => r.name);
+  if (skipped.length) {
+    const msg = `EXISTING FILES SKIPPED (not replaced, already on Drive):\n${skipped.map((n) => `  - ${n}`).join('\n')}`;
+    if (!o.allowExisting) {
+      err(`${msg}\nRefusing to report success: re-run with --allow-existing to accept these skips.`);
+      return 1;
+    }
+    err(msg);
+  }
+  return results.every((r) => r.status === 'uploaded' || r.status === 'replaced' || (r.status === 'exists-skipped' && o.allowExisting)) ? 0 : 1;
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
