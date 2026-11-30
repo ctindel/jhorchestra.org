@@ -138,6 +138,28 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
 - Tests: `node --test .claude/skills/jho-instagram/make-giving.test.mjs` (QR math, copy rules, injected renderer).
   Needs the same Playwright setup and network as the rest of this skill when you run the CLI.
 
+## GoFundMe cover and share image
+
+`make-gofundme-cover.mjs` writes the campaign image for "Support the Jackson Heights Orchestra 2026–2027 season" into
+`pr/20261201_GivingTuesday/` (gitignored): `JHO_GoFundMe_Cover_1280x720` (16:9, GoFundMe's landscape cover) and
+`JHO_GoFundMe_Share_1200x630` (link preview), each as PNG and standalone HTML.
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>]
+```
+
+- **Look.** The Giving Tuesday paper variant: presenter line, live-type horizontal Wordmark, bar mosaic, headline and
+  sub. The top is a full-bleed band of `design-system/assets/photos/orchestra.jpg`, the approved ensemble photo, unstyled.
+  Type sits on the solid paper ground below it. No overlay, duotone or gradient is used, and the wordmark is never on the
+  photo (design-system readme: "no protection gradients", "never set on a busy photo"). The individual headshots are not used.
+- **Copy** is fixed in the script: presenter line, "Support the 2026–2027 season", "Help us reach $10,000",
+  "Free Admission" (approved ticketing copy). No QR, no URL, no statistic.
+- **Safe zone.** All text sits inside the central 85% (7.5% margin per side) for GoFundMe's mobile and desktop crops
+  and link previews. The photo band is full bleed and marked `data-frame`, so the check skips the band but checks its text.
+- **Checks.** Overflow check from `make-instagram.mjs` and the 85% safe-zone check, on every render. Sizes are verified after render.
+- Tests: `node --test .claude/skills/jho-instagram/make-gofundme-cover.test.mjs` (injected renderer, stub DOM for the zone check).
+
 ## Known quirks (found while building this)
 
 1. **Story artboard is not exactly 9:16.** The kit's story is 340 x 604, and 340 x 604 is not
