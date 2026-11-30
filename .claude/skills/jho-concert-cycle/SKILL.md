@@ -168,13 +168,15 @@ compress, or drop. Edit `template.json` offsets or the plan before `--confirm`.
 
 ASCAP, Artistic Director contract, TRCS permits for the season, summer permits, YTD expenses, season repertoire, and
 next-cycle project/repertoire/interest-form/timeline tasks are in `annual.json`. Squarespace billing: A010 (replacement
-card, one-time) precedes A011 (annual bill). `annual.json` entries may carry optional `notes` and `blockedBy` (annual ids);
+card, one-time, undated) precedes A032 (card check, payments role, due 31 days before renewal), which blocks A011 (annual
+bill, due on the renewal date, website role). `annual.json` entries may carry optional `notes` and `blockedBy` (annual ids);
 the plan shows them but does not schedule them. The plan lists them as "belongs in
 `<season>` Programming". Do not create them in the concert project.
 
 GoFundMe campaign items (A012, A020-A031) are the annual items with due dates. An item with `anchor` and `offset`
 gets `due` = anchor date + offset days. The anchors are in `annual.json` `anchors`, for the season's start year:
-`seasonStart` (Aug 1), `launch` (Jul 1), `givingTuesday` (computed, the Tuesday after Thanksgiving) and, in the
+`seasonStart` (Aug 1), `launch` (Jul 1), `givingTuesday` (computed, the Tuesday after Thanksgiving),
+`squarespaceRenewal` (Sep 11, the Squarespace renewal; Sep 11 2027 is in season 2027-2028) and, in the
 second year, `midSeason` (Feb 15) and `seasonEnd` (Jun 15). Edit an anchor's `md` or an item's `offset` to move a date.
 Items without `anchor` keep their free-text `when` and have no due date. The plan marks a dated item `(PAST)` when
 it is before today, and lists dependency-order violations among annual items (not reordered). The GoFundMe campaign

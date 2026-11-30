@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildPlan, createSkeleton, ancestors, renderMarkdown, PlanError, loadTemplate, loadOwners, loadAnnual, fillComputed, confirmPlan, unconfirmedItems, annualAnchorDates, resolveAnnual } from './plan.mjs';
 import { confine, ensureConcertDir, safeWrite, planHash, sha256 } from './safe.mjs';
-import { addDays, weekdayName, givingTuesdayIso } from './dates.mjs';
+import { addDays, weekdayName, givingTuesdayIso, seasonOf } from './dates.mjs';
 
 const TODAY = '2026-11-28';
 const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url)));
@@ -291,16 +291,41 @@ test('run-of-show draft (T068) waits for the equipment answer in standard varian
   assert.ok(!get(july, 'T068').blockedBy.includes('T089'));
 });
 
-test('Squarespace annual items: card update (one-time) precedes the annual bill; both owned by website; not in the concert project', () => {
+test('Squarespace annual items: the one-time card replacement precedes the card check, which precedes the annual bill; not in the concert project', () => {
   const a = (id) => dec.annual.find((x) => x.id === id);
   assert.equal(a('A010').owner, 'David de la Nuez');
+  assert.equal(a('A010').due, null, 'one-time card replacement has no anchor (free-text when)');
   assert.equal(a('A011').owner, 'David de la Nuez');
-  assert.deepEqual(a('A011').blockedBy, ['A010']);
+  assert.deepEqual(a('A011').blockedBy, ['A010', 'A032']);
   assert.match(a('A010').notes, /one-time/i, 'one-time recorded in notes: the schema has no flag');
   assert.match(a('A011').when, /annual/i);
-  assert.match(a('A011').when, /TBD/, 'renewal date left to the config until known');
-  assert.match(renderMarkdown(dec), /A011 .* after A010/);
+  assert.doesNotMatch(a('A011').when, /TBD/, 'renewal date is known (Sep 11, read 2026-11-29)');
+  assert.match(a('A011').notes, /renews Sep 11, \$348\/yr \(read 2026-11-29\); confirm payment went through/);
+  assert.match(renderMarkdown(dec), /A011 .* after A010, A032/);
   assert.ok(!dec.tasks.some((t) => /Squarespace bill|replacement debit card/.test(t.title)));
+});
+
+test('Squarespace renewal: the card check is one month (31 days) before the Sep 11 renewal, owned by payments (Chad), and blocks the bill', () => {
+  const a = (id) => dec.annual.find((x) => x.id === id);
+  assert.equal(a('A032').owner, 'Chad Tindel', 'payments role: Chad holds the Asana task');
+  assert.equal(a('A032').anchor, 'squarespaceRenewal');
+  assert.equal(a('A032').offset, -31);
+  assert.equal(a('A032').due, '2026-08-11', 'season 2026-2027: Aug 11 2026 (PAST on 2026-11-29)');
+  assert.equal(a('A011').due, '2026-09-11', 'season 2026-2027: Sep 11 2026 (PAST on 2026-11-29)');
+  assert.deepEqual(a('A011').blockedBy.filter((b) => b === 'A032'), ['A032']);
+  assert.deepEqual(dec.annualViolations, [], 'the card check is due before the bill it blocks');
+});
+
+test('squarespaceRenewal anchor: Sep 11 of the season start year; Sep 11 2027 belongs to season 2027-2028 and is that season\'s renewal', () => {
+  assert.equal(annualAnchorDates(annual.anchors, 2026).squarespaceRenewal, '2026-09-11');
+  assert.equal(annualAnchorDates(annual.anchors, 2027).squarespaceRenewal, '2027-09-11');
+  assert.equal(seasonOf('2027-09-11'), '2027-2028', 'Sep falls inside the season that starts that August');
+  assert.equal(seasonOf('2027-07-31'), '2026-2027', 'the day before the season change stays in 2026-2027');
+  const next = plan(cycle('2027-12-08'), { today: '2027-01-01' }).annual;
+  assert.equal(next.find((x) => x.id === 'A011').due, '2027-09-11', 'the 2027-2028 plan has the Sep 11 2027 bill');
+  assert.equal(next.find((x) => x.id === 'A032').due, '2027-08-11', 'and the card check on Aug 11 2027 (matches the Asana task)');
+  assert.equal(next.find((x) => x.id === 'A011').past, false, 'not past on 2027-01-01');
+  assert.equal(next.find((x) => x.id === 'A032').past, false);
 });
 
 test('annual dependencies reference real items and form no cycle', () => {
@@ -344,7 +369,8 @@ test('task counts match the template-driven oracle for each fixture (variant, so
 test('template and annual sizes after the GoFundMe campaign additions (guards against silent loss of items)', () => {
   assert.equal(template.tasks.length, 105);
   // 19 before the GoFundMe pass (A001-A015, N001-N004); A020-A031 (12 new) added; A012 updated, not duplicated.
-  assert.equal(annual.tasks.length, 31);
+  assert.equal(annual.tasks.length, 32);
+  // + A032 (Squarespace card check, Nov 29 2026 request). A016-A019 are unused gaps in the id sequence, left as they are.
 });
 
 test('Giving Tuesday is the Tuesday after the 4th Thursday of November (computed, checked against an independent oracle)', () => {
@@ -364,6 +390,7 @@ test('Giving Tuesday is the Tuesday after the 4th Thursday of November (computed
 test('annual anchors: the season starts Aug 1; launch Jul 1 before it; mid-season and end-of-season in the second year', () => {
   assert.deepEqual(annualAnchorDates(annual.anchors, 2026), {
     seasonStart: '2026-08-01', launch: '2026-07-01', givingTuesday: '2026-12-01', midSeason: '2027-02-15', seasonEnd: '2027-06-15',
+    squarespaceRenewal: '2026-09-11',
   });
   assert.throws(() => annualAnchorDates({ bad: { year: 'start', md: '02-30' } }, 2026), /md must be a real MM-DD/);
   assert.throws(() => annualAnchorDates({ bad: { year: 'middle', md: '02-01' } }, 2026), /year must be "start" or "end"/);

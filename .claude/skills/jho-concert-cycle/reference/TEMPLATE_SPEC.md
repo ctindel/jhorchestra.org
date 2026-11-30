@@ -219,7 +219,8 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | A007 | Fundraising (Samuels Foundation; Fundraiser at the Q) | CT | n/a | General |
 | A008 | Venue search (Louis Armstrong MS, Renaissance Charter) | | n/a | General |
 | A010 | Get the replacement debit card (card on file has expired) and update the Squarespace billing details | David de la Nuez (website role, Nov 29 2026) | now, one-time (first year) | Proposed addition (user request). One-time: no one-time flag in annual.json, so noted in notes. Must precede A011 |
-| A011 | Pay the annual Squarespace bill | David de la Nuez (website role, Nov 29 2026) | annual; renewal date TBD from the renewal notice | Proposed addition (user request). Blocked by A010 |
+| A011 | Pay the annual Squarespace bill | David de la Nuez (website role, Nov 29 2026) | annual; Sep 11 renewal (`squarespaceRenewal` anchor, offset 0; $348/yr read 2026-11-29) | Proposed addition (user request). Blocked by A010 and A032 |
+| A032 | Squarespace: one month before renewal, confirm the card on file is valid | Chad Tindel (payments role; Asana task held by Chad) | `squarespaceRenewal` -31 (Aug 11) | Proposed addition (Nov 29 2026, user request). Blocks A011. Id A032 is the next after A031; A016-A019 are unused gaps |
 | A012 | Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email) | fundraising (no owner yet) | Giving Tuesday (computed, Dec 1 2026), offset 0; blockedBy A022 | new (Nov 29 2026); updated in the GoFundMe pass (anchor, blockedBy, notes); not duplicated |
 | A020 | Decide the campaign goal, story and timeline (LC sign-off) | fundraising (no owner yet) | launch -30 (about Jun 1) | GoFundMe pass |
 | A021 | Create the new GoFundMe campaign for the season (manual in the GoFundMe UI) | JHBG liaison (Chad Tindel) | launch -16 (about Jun 15); after A020 | GoFundMe pass. Record the slug and public URL in campaign.<season>.json |

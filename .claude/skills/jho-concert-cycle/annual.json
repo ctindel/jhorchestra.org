@@ -6,7 +6,8 @@
   "launch": { "year": "start", "md": "07-01", "note": "Default GoFundMe campaign launch for the season (editable here)." },
   "givingTuesday": { "rule": "tuesdayAfterThanksgiving", "note": "Giving Tuesday of the season's start year (computed: 2026 -> Dec 1)." },
   "midSeason": { "year": "end", "md": "02-15", "note": "Mid-season update default (Feb 15 of the season's second year)." },
-  "seasonEnd": { "year": "end", "md": "06-15", "note": "End-of-season thank-you and results default (June of the second year)." }
+  "seasonEnd": { "year": "end", "md": "06-15", "note": "End-of-season thank-you and results default (June of the second year)." },
+  "squarespaceRenewal": { "year": "start", "md": "09-11", "note": "Squarespace JHO Website plan renewal (Sep 11, $348/yr plus taxes; read from Billing 2026-11-29). Season start year: Sep 11 2027 is in season 2027-2028." }
  },
  "tasks": [
   {
@@ -74,9 +75,11 @@
    "id": "A011",
    "title": "Pay the annual Squarespace bill",
    "role": "website",
-   "when": "annual; renewal date TBD (set from the Squarespace renewal notice)",
-   "notes": "The Squarespace bill is annual. Set the due date from the renewal notice when it arrives. Blocked by A010 (updated billing details).",
-   "blockedBy": ["A010"]
+   "when": "annual, Sep 11 (renewal)",
+   "anchor": "squarespaceRenewal",
+   "offset": 0,
+   "notes": "renews Sep 11, $348/yr (read 2026-11-29); confirm payment went through",
+   "blockedBy": ["A010", "A032"]
   },
   {
    "id": "A012",
@@ -226,6 +229,15 @@
    "offset": 0,
    "blockedBy": ["A030"],
    "notes": "Thank donors from the donor list (A014). Results report to LC."
+  },
+  {
+   "id": "A032",
+   "title": "Squarespace: one month before renewal, confirm the card on file is valid",
+   "role": "payments",
+   "when": "Aug 11 each year (one month before the Sep 11 renewal)",
+   "anchor": "squarespaceRenewal",
+   "offset": -31,
+   "notes": "Blocks A011 (the annual bill). Owner Chad Tindel (payments role); the Asana task is held by Chad."
   },
   {
    "id": "N001",
