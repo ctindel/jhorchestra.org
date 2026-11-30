@@ -18,8 +18,10 @@
  * screen, so it is upscaled 2x and soft. These are designed for that: every text element is at least MIN_TEXT_CSS (23)
  * px at the 1280 layout, so 13 px at 720. Only large text, no presenter line, no small goal line. See COVER720_VARIANTS.
  *
- * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>] [--set scheme|action|cover720]
- *          [--photos <dir>]
+ * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--data <campaign.<season>.json>] [--out <dir>] [--scheme <id>]
+ *          [--set scheme|action|cover720] [--photos <dir>]
+ *   --data takes the season, goal and photo path from a campaign file (jho-gofundme-campaign). Without it the 2026-2027
+ *   copy and photo (DEFAULT_COPY) are used, and the output is unchanged.
  *   --scheme takes one id of the chosen set and defaults to all of it. --set defaults to scheme (the five colour
  *   schemes above). --set action renders the ACTION_VARIANTS exploration (A to E), which needs --photos <dir>: a folder
  *   outside the repo holding church.jpg and stage.jpg (see readPhotos). --set cover720 renders COVER720_VARIANTS;
@@ -62,25 +64,26 @@ import { esc } from '../jho-concert-poster/make-poster.mjs';
 import {
   artboard, css, isInside, mosaic, NS, overflowProblems, page, resolveOutDir,
 } from './make-instagram.mjs';
-import { GOAL } from './make-giving.mjs';
+import { copyFor, DEFAULT_COPY, loadCampaign } from '../jho-gofundme-campaign/campaign.mjs';
 
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(SKILL_DIR, '../../..');
 const DS_ROOT = path.join(REPO, 'design-system');
+/** Output folder for the 2026-2027 campaign (the --out default). Other seasons: pr/<Giving Tuesday yyyymmdd>_GivingTuesday. */
 const DEFAULT_OUT = path.join(REPO, 'pr', '20261201_GivingTuesday');
 
 /** The one group photo used. Real documentary ensemble photography (design-system/readme.md, Imagery). */
-export const PHOTO = 'assets/photos/orchestra.jpg';
+export const PHOTO = DEFAULT_COPY.photo;
 /** Alt text. Names no individual. */
 export const PHOTO_ALT = 'The Jackson Heights Orchestra on stage';
 
 /** Presenter line, design-system/CLAUDE.md: required on all posters, programs and social graphics. */
 export const PRESENTS = 'The Jackson Heights Beautification Group Presents';
-/** Headline and sub, from the campaign brief. The en dash is U+2013. */
-export const HEADLINE = 'Support the 2026–2027 season';
+/** Headline and sub, from the campaign brief. The en dash is U+2013. The 2026-2027 values, from DEFAULT_COPY. */
+export const HEADLINE = DEFAULT_COPY.headline;
 export const SUB_LEAD = 'Help us reach ';
 /** The headline on two lines in the action set: a forced break keeps the date from splitting at the en dash. */
-export const HEADLINE_LINES = ['Support the', '2026–2027 season'];
+export const HEADLINE_LINES = DEFAULT_COPY.headlineLines;
 
 /** Fraction of each side kept clear of key content (the central 85%, so a 7.5% margin on each side). */
 export const SAFE_MARGIN = 0.075;
@@ -272,9 +275,9 @@ function horizontalMark(s, height) {
 }
 
 /** The photo band. Full bleed, so it is marked data-frame and the safe-zone check skips it. */
-function photoBand(dsp) {
+function photoBand(dsp, copy = DEFAULT_COPY) {
   return `<div data-frame style="${css({ position: 'relative', height: COVER.bandH, overflow: 'hidden', display: 'block' })}">`
-    + `<img data-frame src="${esc(`${dsp}/${PHOTO}`)}" alt="${esc(PHOTO_ALT)}" style="${css({ position: 'absolute', top: 0, left: 0,
+    + `<img data-frame src="${esc(`${dsp}/${copy.photo}`)}" alt="${esc(PHOTO_ALT)}" style="${css({ position: 'absolute', top: 0, left: 0,
         width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 10%', display: 'block' })}">`
     + `</div>`;
 }
@@ -283,7 +286,7 @@ function photoBand(dsp) {
  * Copy block: on the solid ground, beside the band. Centred. Its box is the full width (data-frame), but every line of
  * text inside it is held to the 85% safe zone. The padding is that zone.
  */
-function copyBlock(s) {
+function copyBlock(s, copy = DEFAULT_COPY) {
   const i = safeInset(COVER);
   const col = (t) => `var(--jho-${t})`;
   return `<div data-frame style="${css({ padding: `${i.t}px ${i.l}px ${i.b}px`, boxSizing: 'border-box', display: 'flex',
@@ -293,17 +296,17 @@ function copyBlock(s) {
     + `<div style="${css({ marginTop: 12, display: 'flex', justifyContent: 'center' })}">${horizontalMark(s, 40)}</div>`
     + `<div style="${css({ marginTop: 12, width: 360 })}">${mosaic('bar')}</div>`
     + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: 56, lineHeight: 1.04, letterSpacing: '-0.02em',
-        color: col(s.text), marginTop: 16, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
+        color: col(s.text), marginTop: 16, whiteSpace: 'nowrap' })}">${esc(copy.headline)}</div>`
     + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontStyle: 'italic', fontSize: 28, lineHeight: 1.3, color: col(s.text),
-        marginTop: 10, whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal', fontWeight: 900, color: col(s.goal) })}">${esc(GOAL)}</strong></div>`
+        marginTop: 10, whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal', fontWeight: 900, color: col(s.goal) })}">${esc(copy.goal)}</strong></div>`
     + `</div>`;
 }
 
 /** Artboard: ground, band and copy block in the scheme's order. Export is flat (no radius, no shadow). */
-function artboardFor(s, dsp) {
+function artboardFor(s, dsp, copy = DEFAULT_COPY) {
   const top = s.layout === 'band-top';
   const rows = top ? `${COVER.bandH}px minmax(0,1fr)` : `minmax(0,1fr) ${COVER.bandH}px`;
-  const inner = top ? photoBand(dsp) + copyBlock(s) : copyBlock(s) + photoBand(dsp);
+  const inner = top ? photoBand(dsp, copy) + copyBlock(s, copy) : copyBlock(s, copy) + photoBand(dsp, copy);
   return artboard({ cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.cssW, outH: COVER.cssH }, {
     background: `var(--jho-${s.ground})`, color: `var(--jho-${s.text})`, fontFamily: 'var(--jho-font-text)', position: 'relative',
     overflow: 'hidden', display: 'grid', gridTemplateRows: rows, boxSizing: 'border-box', padding: 0,
@@ -390,7 +393,7 @@ function scrimHtml(pct) {
  * the text lines inside it. data-copy lets contrastCheck hide the text and sample the photo behind it. Each text element
  * carries data-fg (token) and data-contrast (small or large) for that check.
  */
-function actionCopyHtml(v) {
+function actionCopyHtml(v, copy = DEFAULT_COPY) {
   const c = v.copy;
   const col = (t) => `var(--jho-${t})`;
   const place = { [c.side]: c.x, ...(c.top !== undefined ? { top: c.top } : { bottom: c.bottom }) };
@@ -404,11 +407,11 @@ function actionCopyHtml(v) {
     + `<div style="${css({ marginTop: 12, width: v.bar })}">${mosaic('bar')}</div>`
     + leaf('text', 'large', { fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1.04,
         letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 16 },
-      `${esc(HEADLINE_LINES[0])}<br>${esc(HEADLINE_LINES[1])}`)
+      `${esc(copy.headlineLines[0])}<br>${esc(copy.headlineLines[1])}`)
     + leaf('text', 'large', { fontFamily: 'var(--jho-font-display)', fontStyle: 'italic', fontSize: v.sub, lineHeight: 1.3,
         color: col(v.colors.text), marginTop: 10 },
       `${esc(SUB_LEAD)}<strong data-fg="${v.colors.goal}" data-contrast="large" style="${css({ fontStyle: 'normal', fontWeight: 900,
-        color: col(v.colors.goal) })}">${esc(GOAL)}</strong>`)
+        color: col(v.colors.goal) })}">${esc(copy.goal)}</strong>`)
     + `</div>`;
 }
 
@@ -417,14 +420,14 @@ function actionCopyHtml(v) {
  * @param {object} v
  * @param {string} src the photo as a data URI
  */
-function actionArtboard(v, src) {
+function actionArtboard(v, src, copy = DEFAULT_COPY) {
   const photo = v.duotone ? duotoneHtml(src, v.pos) : actionPhotoHtml(src, v.pos);
   const scrim = v.scrim ? scrimHtml(v.scrim) : '';
   const plate = v.plate ? plateHtml(v.plate) : '';
   return artboard({ cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.cssW, outH: COVER.cssH }, {
     background: 'var(--jho-ink)', color: 'var(--jho-paper)', fontFamily: 'var(--jho-font-text)', position: 'relative',
     overflow: 'hidden', boxSizing: 'border-box', padding: 0,
-  }, photo + scrim + plate + actionCopyHtml(v));
+  }, photo + scrim + plate + actionCopyHtml(v, copy));
 }
 
 /** Markup for the Wordmark component as live type. Horizontal: font-size = height. Stacked: font-size = height / 3.26. */
@@ -460,7 +463,7 @@ export function cover720Problems(v) {
 }
 
 /** photo-band: the photo full bleed, then a full-width solid band at the bottom with the wordmark, bar and headline. */
-function photoBandHtml(v, src) {
+function photoBandHtml(v, src, copy = DEFAULT_COPY) {
   const i = safeInset(COVER);
   return actionPhotoHtml(src, v.pos)
     + `<div data-frame style="${css({ position: 'absolute', left: 0, right: 0, bottom: 0, height: v.plate.h,
@@ -469,12 +472,12 @@ function photoBandHtml(v, src) {
     + `<div style="${css({ display: 'flex', justifyContent: 'center' })}">${markTag('horizontal', v.colors.wordmark, v.wordmarkH)}</div>`
     + `<div style="${css({ marginTop: 14, width: v.bar })}">${mosaic('bar')}</div>`
     + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1.04,
-        letterSpacing: '-0.02em', color: `var(--jho-${v.colors.text})`, marginTop: 16, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
+        letterSpacing: '-0.02em', color: `var(--jho-${v.colors.text})`, marginTop: 16, whiteSpace: 'nowrap' })}">${esc(copy.headline)}</div>`
     + `</div>`;
 }
 
 /** type: paper ground, no photo. The headline very large on two lines, then the wordmark, bar and the goal. */
-function typeHtml(v) {
+function typeHtml(v, copy = DEFAULT_COPY) {
   const i = safeInset(COVER);
   const col = (t) => `var(--jho-${t})`;
   return `<div data-frame style="${css({ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%',
@@ -483,10 +486,10 @@ function typeHtml(v) {
     + `<div style="${css({ display: 'flex' })}">${markTag('horizontal', v.colors.wordmark, v.wordmarkH)}</div>`
     + `<div style="${css({ marginTop: 22, width: v.bar })}">${mosaic('bar')}</div>`
     + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1,
-        letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 26, whiteSpace: 'nowrap' })}">${esc(HEADLINE_LINES[0])}<br>${esc(HEADLINE_LINES[1])}</div>`
+        letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 26, whiteSpace: 'nowrap' })}">${esc(copy.headlineLines[0])}<br>${esc(copy.headlineLines[1])}</div>`
     + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontStyle: 'italic', fontSize: v.goalSize, lineHeight: 1.3,
         color: col(v.colors.text), marginTop: 20, whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal',
-        fontWeight: 900, color: col(v.colors.goal) })}">${esc(GOAL)}</strong></div>`
+        fontWeight: 900, color: col(v.colors.goal) })}">${esc(copy.goal)}</strong></div>`
     + `</div>`;
 }
 
@@ -494,7 +497,7 @@ function typeHtml(v) {
  * photo-plate: the photo full bleed, then a solid plate down the left half with the stacked wordmark, bar and headline on
  * two lines. The plate's right padding is 48 px, so the copy has room to sit inside the 85% zone on the left.
  */
-function photoPlateHtml(v, src) {
+function photoPlateHtml(v, src, copy = DEFAULT_COPY) {
   const i = safeInset(COVER);
   const col = (t) => `var(--jho-${t})`;
   return actionPhotoHtml(src, v.pos)
@@ -504,14 +507,14 @@ function photoPlateHtml(v, src) {
     + `<div style="${css({ display: 'flex' })}">${markTag('stacked', v.colors.wordmark, v.wordmarkH)}</div>`
     + `<div style="${css({ marginTop: 22, width: v.bar })}">${mosaic('bar')}</div>`
     + `<div style="${css({ fontFamily: 'var(--jho-font-display)', fontWeight: 900, fontSize: v.headline, lineHeight: 1.04,
-        letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 26, whiteSpace: 'nowrap' })}">${esc(HEADLINE_LINES[0])}<br>${esc(HEADLINE_LINES[1])}</div>`
+        letterSpacing: '-0.02em', color: col(v.colors.text), marginTop: 26, whiteSpace: 'nowrap' })}">${esc(copy.headlineLines[0])}<br>${esc(copy.headlineLines[1])}</div>`
     + `</div>`;
 }
 
 /** One 720 variant as an artboard. Export is flat (no radius, no shadow). */
-function cover720Artboard(v, dsp, photos) {
-  const src = v.photo === 'church' ? photos.church : `${dsp}/${PHOTO}`;
-  const inner = v.layout === 'type' ? typeHtml(v) : v.layout === 'photo-band' ? photoBandHtml(v, src) : photoPlateHtml(v, src);
+function cover720Artboard(v, dsp, photos, copy = DEFAULT_COPY) {
+  const src = v.photo === 'church' ? photos.church : `${dsp}/${copy.photo}`;
+  const inner = v.layout === 'type' ? typeHtml(v, copy) : v.layout === 'photo-band' ? photoBandHtml(v, src, copy) : photoPlateHtml(v, src, copy);
   return artboard({ cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.cssW, outH: COVER.cssH }, {
     background: `var(--jho-${v.layout === 'type' ? v.ground : 'ink'})`, color: 'var(--jho-ink)', fontFamily: 'var(--jho-font-text)',
     position: 'relative', overflow: 'hidden', boxSizing: 'border-box', padding: 0,
@@ -526,7 +529,7 @@ function cover720Artboard(v, dsp, photos) {
  * @param {{church?: string}} [photos] data URI of church.jpg, from readPhotos(dir, ['church'])
  * @returns {Array<{id: string, name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string, photo: string | null}>}
  */
-export function buildCover720(dsp, variants, photos) {
+export function buildCover720(dsp, variants, photos, copy = DEFAULT_COPY) {
   for (const v of variants) {
     const problems = cover720Problems(v);
     if (problems.length) throw new Error(`make-gofundme-cover: cover720 ${v.id} refused: ${problems.join('; ')}`);
@@ -536,7 +539,7 @@ export function buildCover720(dsp, variants, photos) {
   }
   return variants.map((v) => ({
     id: v.id, name: graphicName(v.id, 'cover720'), cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.outW, outH: COVER.outH,
-    inset: safeInset(COVER), photo: v.photo, html: page(`GoFundMe cover 720 ${v.id}`, dsp, cover720Artboard(v, dsp, photos)),
+    inset: safeInset(COVER), photo: v.photo, html: page(`GoFundMe cover 720 ${v.id}`, dsp, cover720Artboard(v, dsp, photos, copy)),
   }));
 }
 
@@ -573,7 +576,7 @@ export async function fontSizeProblems(pg, minPx) {
  * @param {{church: string, stage: string}} photos data URIs, from readPhotos
  * @returns {Array<{id: string, name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string, photo: string}>}
  */
-export function buildActionCover(dsp, variants, photos) {
+export function buildActionCover(dsp, variants, photos, copy = DEFAULT_COPY) {
   for (const v of variants) {
     const problems = actionProblems(v);
     if (problems.length) throw new Error(`make-gofundme-cover: action ${v.id} refused: ${problems.join('; ')}`);
@@ -582,7 +585,7 @@ export function buildActionCover(dsp, variants, photos) {
   return variants.map((v) => ({
     id: v.id, name: graphicName(v.id, 'action'), cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.outW, outH: COVER.outH,
     inset: safeInset(COVER), photo: v.photo,
-    html: page(`GoFundMe cover action ${v.id}`, dsp, actionArtboard(v, photos[v.photo])),
+    html: page(`GoFundMe cover action ${v.id}`, dsp, actionArtboard(v, photos[v.photo], copy)),
   }));
 }
 
@@ -593,7 +596,7 @@ export function buildActionCover(dsp, variants, photos) {
  * @param {object[]} [schemes] defaults to every scheme
  * @returns {Array<{id: string, name: string, cssW: number, cssH: number, outW: number, outH: number, inset: object, html: string}>}
  */
-export function buildGofundmeCover(dsp, schemes = SCHEMES) {
+export function buildGofundmeCover(dsp, schemes = SCHEMES, copy = DEFAULT_COPY) {
   for (const s of schemes) {
     const problems = schemeProblems(s);
     if (problems.length) {
@@ -602,7 +605,7 @@ export function buildGofundmeCover(dsp, schemes = SCHEMES) {
   }
   return schemes.map((s) => ({
     id: s.id, name: graphicName(s.id), cssW: COVER.cssW, cssH: COVER.cssH, outW: COVER.outW, outH: COVER.outH,
-    inset: safeInset(COVER), html: page(`GoFundMe cover ${s.id}`, dsp, artboardFor(s, dsp)),
+    inset: safeInset(COVER), html: page(`GoFundMe cover ${s.id}`, dsp, artboardFor(s, dsp, copy)),
   }));
 }
 
@@ -771,8 +774,8 @@ export async function contrastCheck(pg, scale = 1) {
  * @param {string} [arg] --out, or undefined for the default folder
  * @returns {Promise<string>} real absolute path
  */
-export async function resolveCoverOutDir(arg) {
-  const target = await resolveOutDir(arg ?? DEFAULT_OUT);
+export async function resolveCoverOutDir(arg, fallback = DEFAULT_OUT) {
+  const target = await resolveOutDir(arg ?? fallback);
   const prReal = path.join(await realpath(REPO), 'pr');
   if (!isInside(prReal, target)) {
     throw new Error(`make-gofundme-cover: --out must be inside ${prReal}, got ${target}`);
@@ -819,7 +822,7 @@ export async function readPhotos(dir, names = Object.keys(PHOTO_FILES)) {
  */
 export function parseCoverArgs(argv) {
   const args = {};
-  const flags = ['--out', '--scheme', '--set', '--photos'];
+  const flags = ['--out', '--scheme', '--set', '--photos', '--data'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!flags.includes(a)) {
@@ -877,15 +880,15 @@ export async function refuseUnsafeTargets(paths) {
  *   defaults to that set's items. photos (action only) comes from readPhotos.
  * @returns {Promise<Array<{id: string, name: string, html: string, png: string, size: string, bytes: number, hosts: string[], warnings: string[], contrast: object[] | null}>>}
  */
-export async function renderGofundmeCover({ outDir, render = renderPage, set = 'scheme', schemes, photos }) {
+export async function renderGofundmeCover({ outDir, render = renderPage, set = 'scheme', schemes, photos, copy = DEFAULT_COPY }) {
   if (!(set in SETS)) throw new Error(`make-gofundme-cover: unknown set ${set}`);
   const items = schemes ?? SETS[set].items;
   const cap = SETS[set].cap;
   if (items.length > cap) throw new Error(`make-gofundme-cover: ${items.length} variants, the limit is ${cap} (1 cover + 5 extras)`);
   const build = (dsp) => {
-    if (set === 'action') return buildActionCover(dsp, items, photos);
-    if (set === 'cover720') return buildCover720(dsp, items, photos);
-    return buildGofundmeCover(dsp, items);
+    if (set === 'action') return buildActionCover(dsp, items, photos, copy);
+    if (set === 'cover720') return buildCover720(dsp, items, photos, copy);
+    return buildGofundmeCover(dsp, items, copy);
   };
   const served = build('.');
   const files = build(path.relative(outDir, await realpathOrCreate(outDir, DS_ROOT)).split(path.sep).join('/'));
@@ -964,14 +967,15 @@ async function realpathOrCreate(outDir, dsRoot) {
 async function cli(argv) {
   const a = parseCoverArgs(argv);
   const set = a.set ?? 'scheme';
-  const outDir = await resolveCoverOutDir(a.out);
+  const copy = a.data === undefined ? DEFAULT_COPY : copyFor(await loadCampaign(a.data));
+  const outDir = await resolveCoverOutDir(a.out, a.data === undefined ? DEFAULT_OUT : path.join(REPO, 'pr', `${copy.compact}_GivingTuesday`));
   const items = SETS[set].items;
   const schemes = a.scheme ? items.filter((s) => s.id === a.scheme) : items;
   // action reads both photos. cover720 reads only the photos its chosen variants embed (church, for action-photo).
   const needed = [...new Set(schemes.map((s) => s.photo))].filter((k) => k in PHOTO_FILES);
   const photos = a.photos === undefined ? undefined
     : await readPhotos(path.resolve(a.photos), set === 'action' ? undefined : needed);
-  console.log(JSON.stringify(await renderGofundmeCover({ outDir, set, schemes, photos }), null, 2));
+  console.log(JSON.stringify(await renderGofundmeCover({ outDir, set, schemes, photos, copy }), null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

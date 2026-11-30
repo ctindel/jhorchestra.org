@@ -1,6 +1,13 @@
 {
- "version": 1,
- "_comment": "Annual / next-cycle items. NOT created in a concert project: listed in the plan as belonging in the season programming project. Dates are suggestions relative to the concert (T) or fixed month-day.",
+ "version": 2,
+ "_comment": "Annual / next-cycle items. NOT created in a concert project: listed in the plan as belonging in the season programming project. Dates are suggestions relative to the concert (T) or fixed month-day. An item with an anchor gets a due date: anchor date (from anchors below, for the season's start year, or the year after it) plus offset days. Items without an anchor keep their free-text when.",
+ "anchors": {
+  "seasonStart": { "year": "start", "md": "08-01", "note": "The season starts in August (Aug 1)." },
+  "launch": { "year": "start", "md": "07-01", "note": "Default GoFundMe campaign launch for the season (editable here)." },
+  "givingTuesday": { "rule": "tuesdayAfterThanksgiving", "note": "Giving Tuesday of the season's start year (computed: 2026 -> Dec 1)." },
+  "midSeason": { "year": "end", "md": "02-15", "note": "Mid-season update default (Feb 15 of the season's second year)." },
+  "seasonEnd": { "year": "end", "md": "06-15", "note": "End-of-season thank-you and results default (June of the second year)." }
+ },
  "tasks": [
   {
    "id": "A001",
@@ -76,7 +83,10 @@
    "title": "Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email)",
    "role": "fundraising",
    "when": "early Dec (Dec 1) each year",
-   "notes": "Replaces per-concert Giving Tuesday work for the cycle where it falls (Nov 29 2026 minutes: no owner named yet)."
+   "anchor": "givingTuesday",
+   "offset": 0,
+   "blockedBy": ["A022"],
+   "notes": "Replaces per-concert Giving Tuesday work for the cycle where it falls (Nov 29 2026 minutes: no owner named yet). The graphics are already in the season's campaign set (A022, skill jho-gofundme-campaign); this item is the push: posts and email. Updated, not duplicated, in the Nov 29 2026 GoFundMe pass."
   },
   {
    "id": "A013",
@@ -98,6 +108,124 @@
    "role": "jhbgLiaison",
    "when": "ongoing",
    "notes": "Owner Chad Tindel (JHBG liaison). No date in the minutes."
+  },
+  {
+   "id": "A020",
+   "title": "Decide the campaign goal, story and timeline (LC sign-off)",
+   "role": "fundraising",
+   "when": "late May / June each year",
+   "anchor": "launch",
+   "offset": -30,
+   "notes": "Goal goes in the season's campaign data file (campaign.<season>.json). Owner unassigned (fundraising, no owner named yet)."
+  },
+  {
+   "id": "A021",
+   "title": "Create the new GoFundMe campaign for the season (manual in the GoFundMe UI; no API)",
+   "role": "jhbgLiaison",
+   "when": "about Jun 15 each year",
+   "anchor": "launch",
+   "offset": -16,
+   "blockedBy": ["A020"],
+   "notes": "Done by hand by the JHBG liaison (account owner Chad Tindel, for the Jackson Heights Beautification Group). Record the slug and the public /f/ URL here and in campaign.<season>.json (slug, publicUrl). Never record the /manage/ dashboard link as the public URL."
+  },
+  {
+   "id": "A022",
+   "title": "Generate the GoFundMe graphics for the season: cover720 cover, extra photos, Instagram squares and stories (skill jho-gofundme-campaign)",
+   "role": "design",
+   "when": "about 2 weeks before launch (about Jun 17)",
+   "anchor": "launch",
+   "offset": -14,
+   "blockedBy": ["A021"],
+   "notes": "Dry-run first: make-campaign.mjs --data campaign.<season>.json --dry-run, then the real run. Confirm the photo shows the current ensemble and who holds the rights before rendering (campaign photo.confirmed). Design owner: Chad Tindel."
+  },
+  {
+   "id": "A023",
+   "title": "Upload the cover (cover720 photo-wordmark) and the extra photos to GoFundMe",
+   "role": "design",
+   "when": "after the graphics are generated (about Jun 21)",
+   "anchor": "launch",
+   "offset": -10,
+   "blockedBy": ["A022"],
+   "notes": "Manual upload by the account owner. Cover slot: cover720 photo-wordmark. Up to five extras at full resolution (colour-scheme and action sets, or the Giving Tuesday IG graphics). No QR code on GoFundMe images. PNG or JPEG, under 20 MB, 16:9."
+  },
+  {
+   "id": "A024",
+   "title": "Upload the finished set to the Drive GoFundMe folder (<season> JHO Concerts / GoFundMe)",
+   "role": "design",
+   "when": "after the graphics are generated (about Jun 21)",
+   "anchor": "launch",
+   "offset": -10,
+   "blockedBy": ["A022"],
+   "notes": "Only the finalized set: the cover720 variants and the Giving Tuesday IG graphics, not every experiment. Upload with skill jho-gofundme-campaign (upload-drive.mjs, dry-run by default). Folder id from campaign.<season>.json driveFolderIds.gofundme."
+  },
+  {
+   "id": "A025",
+   "title": "Archive last year's GoFundMe campaign (close or leave open) before the new one launches",
+   "role": "fundraising",
+   "when": "a few days before launch (about Jun 28)",
+   "anchor": "launch",
+   "offset": -3,
+   "notes": "Decide close or leave open (not decided yet). A026 moves the donate page link to the new campaign."
+  },
+  {
+   "id": "A026",
+   "title": "Update the donate page to the new campaign: Hugo content/en/donate.md and the live Squarespace donate page",
+   "role": "website",
+   "when": "at launch (Jul 1)",
+   "anchor": "launch",
+   "offset": 0,
+   "blockedBy": ["A021", "A025"],
+   "notes": "Hugo: GoFundMe widget iframe (https://www.gofundme.com/f/<slug>/widget/large) plus the fallback link. Squarespace: the Not Linked donate page, its Code block (skill jho-squarespace). Owner David de la Nuez (website)."
+  },
+  {
+   "id": "A027",
+   "title": "Announce the launch on Instagram, Facebook and X",
+   "role": "social",
+   "when": "at launch (Jul 1)",
+   "anchor": "launch",
+   "offset": 0,
+   "blockedBy": ["A023", "A026"],
+   "notes": "Posts use the launch graphics from A022 and the public URL (never /manage/). Social owner Alice Petre."
+  },
+  {
+   "id": "A028",
+   "title": "Announce the launch by Mailchimp email to the list",
+   "role": "mailchimp",
+   "when": "at launch (Jul 1)",
+   "anchor": "launch",
+   "offset": 0,
+   "blockedBy": ["A026"],
+   "notes": "Mailchimp owner Chad Tindel. Use the campaign copy and the public URL."
+  },
+  {
+   "id": "A029",
+   "title": "Orchestra amplify email, after the launch posts are live",
+   "role": "amplify",
+   "when": "day after launch (Jul 2)",
+   "anchor": "launch",
+   "offset": 1,
+   "blockedBy": ["A027"],
+   "notes": "Standalone amplify email (owners.json amplify, Chad Tindel), sent after the posts."
+  },
+  {
+   "id": "A030",
+   "title": "Mid-season update on the GoFundMe campaign (progress and thanks to donors)",
+   "role": "fundraising",
+   "when": "Feb/Mar each year (default Feb 15)",
+   "anchor": "midSeason",
+   "offset": 0,
+   "blockedBy": ["A026"],
+   "notes": "Post and email. Campaign progress is read from the campaign page, not from this file."
+  },
+  {
+   "id": "A031",
+   "title": "End-of-season thank-you and results report for the GoFundMe campaign",
+   "role": "fundraising",
+   "when": "June each year (default Jun 15, second year of the season)",
+   "anchor": "seasonEnd",
+   "offset": 0,
+   "blockedBy": ["A030"],
+   "notes": "Thank donors from the donor list (A014). Results report to LC."
   },
   {
    "id": "N001",

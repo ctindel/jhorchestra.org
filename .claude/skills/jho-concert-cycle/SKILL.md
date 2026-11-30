@@ -172,6 +172,14 @@ card, one-time) precedes A011 (annual bill). `annual.json` entries may carry opt
 the plan shows them but does not schedule them. The plan lists them as "belongs in
 `<season>` Programming". Do not create them in the concert project.
 
+GoFundMe campaign items (A012, A020-A031) are the annual items with due dates. An item with `anchor` and `offset`
+gets `due` = anchor date + offset days. The anchors are in `annual.json` `anchors`, for the season's start year:
+`seasonStart` (Aug 1), `launch` (Jul 1), `givingTuesday` (computed, the Tuesday after Thanksgiving) and, in the
+second year, `midSeason` (Feb 15) and `seasonEnd` (Jun 15). Edit an anchor's `md` or an item's `offset` to move a date.
+Items without `anchor` keep their free-text `when` and have no due date. The plan marks a dated item `(PAST)` when
+it is before today, and lists dependency-order violations among annual items (not reordered). The GoFundMe campaign
+itself is created by hand; see `.claude/skills/jho-gofundme-campaign/`.
+
 ## 8. Asana creation details
 
 Project `JHO YYYY.MM.DD Concert` in workspace 1206293605468062, one section "To do", one top-level task per group with

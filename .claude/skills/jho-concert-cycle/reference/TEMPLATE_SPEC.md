@@ -220,7 +220,19 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | A008 | Venue search (Louis Armstrong MS, Renaissance Charter) | | n/a | General |
 | A010 | Get the replacement debit card (card on file has expired) and update the Squarespace billing details | David de la Nuez (website role, Nov 29 2026) | now, one-time (first year) | Proposed addition (user request). One-time: no one-time flag in annual.json, so noted in notes. Must precede A011 |
 | A011 | Pay the annual Squarespace bill | David de la Nuez (website role, Nov 29 2026) | annual; renewal date TBD from the renewal notice | Proposed addition (user request). Blocked by A010 |
-| A012 | Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email) | fundraising (no owner yet) | early Dec (Dec 1) each year | new (Nov 29 2026) |
+| A012 | Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email) | fundraising (no owner yet) | Giving Tuesday (computed, Dec 1 2026), offset 0; blockedBy A022 | new (Nov 29 2026); updated in the GoFundMe pass (anchor, blockedBy, notes); not duplicated |
+| A020 | Decide the campaign goal, story and timeline (LC sign-off) | fundraising (no owner yet) | launch -30 (about Jun 1) | GoFundMe pass |
+| A021 | Create the new GoFundMe campaign for the season (manual in the GoFundMe UI) | JHBG liaison (Chad Tindel) | launch -16 (about Jun 15); after A020 | GoFundMe pass. Record the slug and public URL in campaign.<season>.json |
+| A022 | Generate the GoFundMe graphics: cover720, extras, Instagram squares and stories (jho-gofundme-campaign) | design (Chad Tindel) | launch -14 (about Jun 17); after A021 | GoFundMe pass |
+| A023 | Upload the cover (cover720 photo-wordmark) and the extra photos to GoFundMe | design (Chad Tindel) | launch -10 (about Jun 21); after A022 | GoFundMe pass. Extras are 16:9 only |
+| A024 | Upload the finished set to the Drive GoFundMe folder | design (Chad Tindel) | launch -10 (about Jun 21); after A022 | GoFundMe pass. Dry-run default upload script |
+| A025 | Archive last year's GoFundMe campaign (close or leave open) before the new one launches | fundraising (no owner yet) | launch -3 (about Jun 28) | GoFundMe pass |
+| A026 | Update the donate page (Hugo donate.md and the Squarespace donate page) to the new campaign | website (David de la Nuez) | launch 0 (Jul 1); after A021 and A025 | GoFundMe pass |
+| A027 | Announce the launch on Instagram, Facebook and X | social (Alice Petre) | launch 0 (Jul 1); after A023 and A026 | GoFundMe pass |
+| A028 | Announce the launch by Mailchimp email | mailchimp (Chad Tindel) | launch 0 (Jul 1); after A026 | GoFundMe pass |
+| A029 | Orchestra amplify email after the launch posts are live | amplify (Chad Tindel) | launch +1 (Jul 2); after A027 | GoFundMe pass |
+| A030 | Mid-season update on the GoFundMe campaign | fundraising (no owner yet) | midSeason (Feb 15 of the second year); after A026 | GoFundMe pass |
+| A031 | End-of-season thank-you and results report | fundraising (no owner yet) | seasonEnd (Jun 15 of the second year); after A030 | GoFundMe pass |
 | A013 | Grant writing: identify and apply for grants | grantWriter (no owner yet) | ongoing | new (Nov 29 2026) |
 | A014 | Donor list and donor liaison: maintain donor list, thank donors | donorLiaison (no owner yet) | ongoing | new (Nov 29 2026) |
 | A015 | JHBG / representative re-connections | Chad Tindel (jhbgLiaison) | ongoing | new (Nov 29 2026) |

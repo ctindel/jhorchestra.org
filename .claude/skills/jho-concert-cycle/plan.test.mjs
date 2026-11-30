@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildPlan, createSkeleton, ancestors, renderMarkdown, PlanError, loadTemplate, loadOwners, loadAnnual, fillComputed, confirmPlan, unconfirmedItems } from './plan.mjs';
+import { buildPlan, createSkeleton, ancestors, renderMarkdown, PlanError, loadTemplate, loadOwners, loadAnnual, fillComputed, confirmPlan, unconfirmedItems, annualAnchorDates, resolveAnnual } from './plan.mjs';
 import { confine, ensureConcertDir, safeWrite, planHash, sha256 } from './safe.mjs';
-import { addDays, weekdayName } from './dates.mjs';
+import { addDays, weekdayName, givingTuesdayIso } from './dates.mjs';
 
 const TODAY = '2026-11-28';
 const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url)));
@@ -341,9 +341,125 @@ test('task counts match the template-driven oracle for each fixture (variant, so
   assert.ok(!ids(noSolo).has('T051') && ids(dec).has('T051'), 'the soloist tasks drop out without soloists');
 });
 
-test('template and annual sizes after the Nov 29 2026 changes (guards against silent loss of items)', () => {
+test('template and annual sizes after the GoFundMe campaign additions (guards against silent loss of items)', () => {
   assert.equal(template.tasks.length, 105);
-  assert.equal(annual.tasks.length, 19);
+  // 19 before the GoFundMe pass (A001-A015, N001-N004); A020-A031 (12 new) added; A012 updated, not duplicated.
+  assert.equal(annual.tasks.length, 31);
+});
+
+test('Giving Tuesday is the Tuesday after the 4th Thursday of November (computed, checked against an independent oracle)', () => {
+  assert.equal(givingTuesdayIso(2026), '2026-12-01', 'the 2026 Giving Tuesday');
+  assert.equal(givingTuesdayIso(2025), '2025-12-02', 'Thanksgiving 2025 is Nov 27');
+  assert.equal(givingTuesdayIso(2028), '2028-11-28', 'Thanksgiving 2028 is Nov 23');
+  for (let y = 2020; y <= 2040; y++) {
+    const gt = givingTuesdayIso(y);
+    assert.equal(weekdayName(gt), 'Tuesday', `${gt} is a Tuesday`);
+    const thu = addDays(gt, -5);
+    assert.equal(weekdayName(thu), 'Thursday', `${thu} is a Thursday`);
+    assert.ok(+thu.slice(8) >= 22 && +thu.slice(8) <= 28, `${thu} is the 4th Thursday (day 22-28), not an earlier or later one`);
+    assert.equal(thu.slice(0, 7), `${y}-11`, 'Thanksgiving falls in November of the same year');
+  }
+});
+
+test('annual anchors: the season starts Aug 1; launch Jul 1 before it; mid-season and end-of-season in the second year', () => {
+  assert.deepEqual(annualAnchorDates(annual.anchors, 2026), {
+    seasonStart: '2026-08-01', launch: '2026-07-01', givingTuesday: '2026-12-01', midSeason: '2027-02-15', seasonEnd: '2027-06-15',
+  });
+  assert.throws(() => annualAnchorDates({ bad: { year: 'start', md: '02-30' } }, 2026), /md must be a real MM-DD/);
+  assert.throws(() => annualAnchorDates({ bad: { year: 'middle', md: '02-01' } }, 2026), /year must be "start" or "end"/);
+  assert.throws(() => annualAnchorDates({ bad: { rule: 'lastFriday' } }, 2026), /unknown rule/);
+});
+
+test('resolveAnnual rejects duplicate annual ids, naming the id', () => {
+  const dup = { anchors: annual.anchors, tasks: [{ id: 'A900', title: 'x', role: 'lc', when: 'x' }, { id: 'A900', title: 'y', role: 'lc', when: 'y' }] };
+  assert.throws(() => resolveAnnual(dup, 2026, TODAY), /annual A900: duplicate id/);
+});
+
+test('resolveAnnual rejects a blockedBy that names no annual id, naming both ends', () => {
+  const bad = { anchors: annual.anchors, tasks: [{ id: 'A900', title: 'x', role: 'lc', when: 'x', blockedBy: ['A999'] }] };
+  assert.throws(() => resolveAnnual(bad, 2026, TODAY), /annual A900: blockedBy A999 is not an annual id/);
+});
+
+test('resolveAnnual cycle check covers UNDATED items: a cycle between two items with no anchor (A010/A011 style) fails', () => {
+  const undated = { anchors: annual.anchors, tasks: [
+    { id: 'A900', title: 'x', role: 'lc', when: 'x', blockedBy: ['A901'] },
+    { id: 'A901', title: 'y', role: 'lc', when: 'y', blockedBy: ['A900'] },
+  ] };
+  assert.throws(() => resolveAnnual(undated, 2026, TODAY), /annual dependency cycle: A900 -> A901 -> A900/);
+});
+
+test('resolveAnnual cycle check: a longer cycle through dated items fails, and a self-loop fails', () => {
+  const ring = { anchors: annual.anchors, tasks: [
+    { id: 'A900', title: 'x', role: 'lc', when: 'x', anchor: 'launch', offset: 0, blockedBy: ['A901'] },
+    { id: 'A901', title: 'y', role: 'lc', when: 'y', anchor: 'launch', offset: 0, blockedBy: ['A902'] },
+    { id: 'A902', title: 'z', role: 'lc', when: 'z', anchor: 'launch', offset: 0, blockedBy: ['A900'] },
+  ] };
+  assert.throws(() => resolveAnnual(ring, 2026, TODAY), /annual dependency cycle: A900 -> A901 -> A902 -> A900/);
+  const self = { anchors: annual.anchors, tasks: [{ id: 'A900', title: 'x', role: 'lc', when: 'x', blockedBy: ['A900'] }] };
+  assert.throws(() => resolveAnnual(self, 2026, TODAY), /annual dependency cycle: A900 -> A900/);
+});
+
+test('resolveAnnual accepts the real annual.json: no duplicates, every edge resolves, no cycle', () => {
+  assert.equal(resolveAnnual(annual, 2026, TODAY).list.length, annual.tasks.length);
+});
+
+test('GoFundMe annual items: due dates follow the launch (Jul 1), season start and Giving Tuesday, and each is editable by its offset', () => {
+  const a = (id) => dec.annual.find((x) => x.id === id);
+  const due = Object.fromEntries(['A012', 'A020', 'A021', 'A022', 'A023', 'A024', 'A025', 'A026', 'A027', 'A028', 'A029', 'A030', 'A031'].map((id) => [id, a(id).due]));
+  assert.deepEqual(due, {
+    A012: '2026-12-01', A020: '2026-06-01', A021: '2026-06-15', A022: '2026-06-17', A023: '2026-06-21', A024: '2026-06-21',
+    A025: '2026-06-28', A026: '2026-07-01', A027: '2026-07-01', A028: '2026-07-01', A029: '2026-07-02', A030: '2027-02-15', A031: '2027-06-15',
+  });
+  // Items the GoFundMe pass did not date keep no due date (their free-text when is the only schedule).
+  assert.equal(a('A001').due, null);
+  assert.equal(a('A015').due, null);
+  // Editable: the offset in annual.json is the only input (no date is hard-coded in plan.mjs).
+  const moved = structuredClone(annual);
+  moved.tasks.find((t) => t.id === 'A021').offset = -20;
+  assert.equal(plan(cycle('2026-12-09'), { annual: moved }).annual.find((x) => x.id === 'A021').due, '2026-06-11');
+});
+
+test('GoFundMe annual items: owners follow the roles (fundraising unassigned; JHBG liaison, design, website, social, mailchimp, amplify named)', () => {
+  const a = (id) => dec.annual.find((x) => x.id === id);
+  assert.equal(a('A020').owner, null, 'fundraising has no owner yet');
+  assert.equal(a('A021').owner, 'Chad Tindel', 'jhbgLiaison creates the campaign by hand');
+  assert.equal(a('A022').owner, 'Chad Tindel', 'design');
+  assert.equal(a('A026').owner, 'David de la Nuez', 'website: donate page');
+  assert.equal(a('A027').owner, 'Alice Petre', 'social posts');
+  assert.equal(a('A028').owner, 'Chad Tindel', 'mailchimp');
+  assert.equal(a('A029').owner, 'Chad Tindel', 'amplify');
+  for (const x of annual.tasks) assert.ok(owners.roles[x.role], `${x.id} role ${x.role} exists in owners.json`);
+});
+
+test('GoFundMe annual items: dependencies are in due order (no violations), the campaign is created before its graphics, and the archive precedes the donate-page change', () => {
+  assert.deepEqual(dec.annualViolations, []);
+  const a = (id) => annual.tasks.find((x) => x.id === id);
+  assert.deepEqual(a('A022').blockedBy, ['A021']);
+  assert.deepEqual(a('A023').blockedBy, ['A022']);
+  assert.deepEqual(a('A026').blockedBy, ['A021', 'A025']);
+  assert.deepEqual(a('A012').blockedBy, ['A022'], 'the Giving Tuesday push depends on the set');
+  // A deliberately late blocker is reported, not silently reordered.
+  const bad = structuredClone(annual);
+  bad.tasks.find((t) => t.id === 'A025').offset = 5;
+  const p = plan(cycle('2026-12-09'), { annual: bad });
+  assert.deepEqual(p.annualViolations.map((v) => `${v.task}<-${v.blocker}`), ['A026<-A025']);
+  assert.match(renderMarkdown(p), /DEPENDENCY ORDER \(annual\): A026 .* is after A025/);
+});
+
+test('GoFundMe annual items: past dates are marked PAST relative to today', () => {
+  const md = renderMarkdown(dec);
+  assert.match(md, /A021 .*due 2026-06-15 \(PAST\)/, 'the 2026 launch steps are already past on 2026-11-28');
+  assert.match(md, /A030 .*due 2027-02-15: /, 'the mid-season update is in the future');
+  assert.doesNotMatch(md, /A030 .*\(PAST\)/);
+});
+
+test('annual anchors: an item with an unknown anchor fails loudly, naming the item and the known anchors', () => {
+  const bad = structuredClone(annual);
+  bad.tasks.find((t) => t.id === 'A020').anchor = 'lastWeek';
+  assert.throws(() => plan(cycle('2026-12-09'), { annual: bad }), /annual A020: unknown anchor "lastWeek"/);
+  const frac = structuredClone(annual);
+  frac.tasks.find((t) => t.id === 'A020').offset = 1.5;
+  assert.throws(() => plan(cycle('2026-12-09'), { annual: frac }), /offset must be a whole number of days/);
 });
 
 test('Nov 29 2026 annual items: Giving Tuesday, grants, donor liaison (unassigned), JHBG re-connections (Chad); not created as tasks', () => {

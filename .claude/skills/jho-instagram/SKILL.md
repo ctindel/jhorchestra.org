@@ -111,12 +111,15 @@ into `pr/20261201_GivingTuesday/` (gitignored): variant A (paper, "Giving Tuesda
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https gofundme url>] [--allow-manage-url]
+node .claude/skills/jho-instagram/make-giving.mjs [--data <campaign.<season>.json>] [--out <dir>] [--url <https gofundme url>] [--allow-manage-url]
 ```
 
-- **Output.** `--out` defaults to `<repo>/pr/20261201_GivingTuesday/`. It must resolve (through symlinks) to a folder
+- **Campaign data.** `--data` takes the season, goal, Giving Tuesday date and public link from a campaign file
+  (`.claude/skills/jho-gofundme-campaign/`). Without it the 2026-2027 defaults are used and the output is byte-identical to before.
+  A `--url` that differs from the file's `publicUrl` is refused. The yearly runbook is in `jho-gofundme-campaign`.
+- **Output.** `--out` defaults to `<repo>/pr/<Giving Tuesday yyyymmdd>_GivingTuesday/` (`20261201` for 2026). It must resolve (through symlinks) to a folder
   inside `<repo>/pr/`. HTML is written only after all four PNGs render. If a render fails, the PNGs from that run are removed.
-- **Copy is fixed in the script**, not taken from a JSON. The date, the `$10,000` goal and the link come from the brief.
+- **Copy.** Without `--data`, the copy is the 2026-2027 values (`DEFAULT_COPY`, from `jho-gofundme-campaign/campaign.mjs`). The date, the goal and the link are not typed into the layouts.
   The presenter line follows the design-system social rule in `design-system/CLAUDE.md`. No progress bar, no
   raised-so-far figure, no "why" claim (none was supplied).
 - **The link.** The QR encodes `GIVE_URL`, the confirmed public page
@@ -156,10 +159,10 @@ Every safe-zone, contrast and layout check runs on the 1280x720 CSS layout, and 
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--scheme <id>]
+node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--data <campaign.<season>.json>] [--out <dir>] [--scheme <id>]
 ```
 
-- **CLI.** Only `--out <dir>`, `--scheme <id>`, `--set <scheme|action|cover720>` and `--photos <dir>` are accepted. `--scheme` takes one id from the chosen set and defaults to all of it (all five for the default `scheme` set).
+- **CLI.** Only `--data <file>` (season, goal and photo path from a campaign file; default: the 2026-2027 copy), `--out <dir>`, `--scheme <id>`, `--set <scheme|action|cover720>` and `--photos <dir>` are accepted. `--scheme` takes one id from the chosen set and defaults to all of it (all five for the default `scheme` set).
   Any other flag, a positional argument, a repeated flag or an unknown id is an error. `--out` must resolve (through symlinks)
   to a folder inside `<repo>/pr/`.
 - **Limits.** GoFundMe takes one cover plus up to five extra photos, so the generator refuses more than six graphics. Each PNG

@@ -7,6 +7,13 @@
         "2026-2027": "1b7_vgJrHh0YXGO-YteeWQpSUpygIYeS7"
       }
     },
+    "gofundmeFolder": {
+      "naming": "'GoFundMe' folder, a child of the season's 'YYYY-YYYY JHO Concerts' parent (seasonConcertParent.ids). Holds the finished GoFundMe campaign graphics (cover720 and Giving Tuesday set) for that season.",
+      "usedBy": "jho-gofundme-campaign/upload-drive.mjs checks, before any write, that this id is a folder listed under the season parent.",
+      "ids": {
+        "2026-2027": "1p1Jql3wU83uGIWH4vSRvdiIcZDCVgrik"
+      }
+    },
     "concertFolder": {
       "naming": "'Month D YYYY Concert' (unpadded day, full month name), e.g. 'December 9 2026 Concert'. Variations exist with a suffix, e.g. 'July 5 2026 Concert - Outdoor'. Match with the regex ^<Month> <D> <YYYY> Concert( .*)?$ (unpadded day), not by a loose prefix.",
       "holds": "Finished posters (JHO_<iso>_Poster-<Variant>_Online.png/pdf, _Online_ES.*, _Print-BW.*), IG/story PNGs, concert program xlsx shortcut, concert interest form, email-draft .docx files (rehearsal orders, roster+sheet music, dress+concert order, run of show), response sheets, surveys, timings-and-personnel sheets, General Info Reminders docs. jho-concert-poster output goes in the concert's own folder.",

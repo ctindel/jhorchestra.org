@@ -12,7 +12,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { addDays, diffDays, isIso, mdy, compact, seasonOf, weekdayName, weekdayIndex, todayIso } from './dates.mjs';
+import { addDays, diffDays, isIso, mdy, compact, seasonOf, weekdayName, weekdayIndex, todayIso, givingTuesdayIso } from './dates.mjs';
 import { confine, ensureConcertDir, safeWrite, planHash, sha256 } from './safe.mjs';
 import { proposeCalendar, toCycleRehearsals, formatTable, HOLIDAY_RULES } from './propose-calendar.mjs';
 
@@ -38,6 +38,73 @@ export async function loadLocalEmails(dir = HERE) {
   return o;
 }
 export const loadAnnual = () => readJson(path.join(HERE, 'annual.json'));
+
+/**
+ * Season-level dates for annual items, from annual.json `anchors`. A `md` anchor is a month-day in the season's start year
+ * (`year: "start"`, e.g. the Aug 1 season start) or the year after it (`year: "end"`, e.g. the Feb mid-season update). A
+ * `rule` anchor is computed (`tuesdayAfterThanksgiving`, the Giving Tuesday of the season's start year). Edit the md values
+ * in annual.json to move a default date; per-item offsets are days from the anchor.
+ * @returns {Record<string, string>} anchor name -> yyyy-mm-dd for this season
+ */
+export function annualAnchorDates(anchors = {}, startYear) {
+  const out = {};
+  for (const [name, a] of Object.entries(anchors)) {
+    if (a.rule === 'tuesdayAfterThanksgiving') { out[name] = givingTuesdayIso(startYear); continue; }
+    if (a.rule !== undefined) fail(`annual anchor ${name}: unknown rule "${a.rule}"`);
+    const year = a.year === 'end' ? startYear + 1 : a.year === 'start' ? startYear : fail(`annual anchor ${name}: year must be "start" or "end"`);
+    const iso = `${year}-${a.md}`;
+    if (!/^\d{2}-\d{2}$/.test(String(a.md)) || !isIso(iso)) fail(`annual anchor ${name}: md must be a real MM-DD, got ${JSON.stringify(a.md)}`);
+    out[name] = iso;
+  }
+  return out;
+}
+
+/**
+ * Annual items with an `anchor` get a due date: anchorDate + offset days (offset defaults to 0). Items without an anchor keep
+ * their free-text `when` and have due: null. Returns the list plus dependency-order violations among dated items. Nothing is
+ * reordered; a violation is reported.
+ */
+export function resolveAnnual(annual, startYear, today) {
+  const anchorDates = annualAnchorDates(annual?.anchors ?? {}, startYear);
+  const tasks = annual?.tasks ?? [];
+  const ids = new Set();
+  for (const a of tasks) {
+    if (ids.has(a.id)) fail(`annual ${a.id}: duplicate id in annual.json`);
+    ids.add(a.id);
+  }
+  for (const a of tasks) {
+    for (const b of a.blockedBy ?? []) if (!ids.has(b)) fail(`annual ${a.id}: blockedBy ${b} is not an annual id in annual.json`);
+  }
+  // Cycle check over every blockedBy edge, dated or not (A010/A011 have no anchor, and a cycle through them must fail too).
+  const edges = new Map(tasks.map((a) => [a.id, a.blockedBy ?? []]));
+  const state = new Map(); // undefined = new, 1 = on the stack, 2 = done
+  const visit = (id, path) => {
+    if (state.get(id) === 2) return;
+    if (state.get(id) === 1) fail(`annual dependency cycle: ${[...path.slice(path.indexOf(id)), id].join(' -> ')}`);
+    state.set(id, 1);
+    for (const b of edges.get(id)) visit(b, [...path, id]);
+    state.set(id, 2);
+  };
+  for (const a of tasks) visit(a.id, []);
+  const list = tasks.map((a) => {
+    let due = null;
+    if (a.anchor !== undefined) {
+      if (!(a.anchor in anchorDates)) fail(`annual ${a.id}: unknown anchor "${a.anchor}" (annual.json anchors: ${Object.keys(anchorDates).join(', ')})`);
+      if (a.offset !== undefined && !Number.isInteger(a.offset)) fail(`annual ${a.id}: offset must be a whole number of days`);
+      due = addDays(anchorDates[a.anchor], a.offset ?? 0);
+    }
+    return { a, due };
+  });
+  const byId = new Map(list.map((x) => [x.a.id, x.due]));
+  const violations = [];
+  for (const { a, due } of list) {
+    for (const b of a.blockedBy ?? []) {
+      const bd = byId.get(b);
+      if (due && bd && bd > due) violations.push({ task: a.id, blocker: b, taskDue: due, blockerDue: bd });
+    }
+  }
+  return { list: list.map(({ a, due }) => ({ ...a, due, past: due !== null && due < today })), violations };
+}
 
 // ---------- cycle.json ----------
 export const INTAKE_QUESTIONS = [
@@ -261,6 +328,7 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
   if (!flags.soloists) unknown.push('soloists: none listed, soloist tasks omitted (confirm there are no guest artists)');
   const defaultsInUse = Object.values(ownerMap).filter((o) => o.default).map((o) => ({ role: o.role, name: o.name }));
   const groupsOut = template.groups.map((g) => ({ name: g, count: tasks.filter((t) => t.group === g).length })).filter((g) => g.count);
+  const ann = resolveAnnual(annual, +baseVars.season.slice(0, 4), today);
   return {
     version: 1, generatedFor: T, today, confirmed: null, variant, season: baseVars.season,
     cycle: { iso: T, dayname: cycle.dayname ?? weekdayName(T), time: cycle.time ?? null, conductor: conductorName, sender: ownerMap.sender.name, coordinator: ownerMap.coordinator.name, venue: cycle.venue ?? null, soloists: cycle.soloists ?? [] },
@@ -270,7 +338,8 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
     counts: { tasks: tasks.length, overdue: tasks.filter((t) => t.overdue).length, violations: violations.length, unassigned: unassigned.length, needsOwner: needsOwner.length, edges: tasks.reduce((n, t) => n + t.blockedBy.length, 0) },
     unassigned, needsOwner, unknown, inferred, warnings, defaultsInUse,
     owners: Object.fromEntries(Object.entries(ownerMap).map(([r, o]) => [r, { name: o.name, asana: o.asana, default: o.default, pendingGroupDecision: o.pendingGroupDecision, source: o.source }])),
-    annual: (annual?.tasks ?? []).map((a) => ({ id: a.id, title: render(a.title, baseVars, a.id), role: a.role, owner: ownerMap[a.role]?.name ?? null, when: a.when, notes: a.notes ?? '', blockedBy: a.blockedBy ?? [], belongsIn: `${baseVars.season} Programming` })),
+    annual: ann.list.map((a) => ({ id: a.id, title: render(a.title, baseVars, a.id), role: a.role, owner: ownerMap[a.role]?.name ?? null, when: a.when, notes: a.notes ?? '', blockedBy: a.blockedBy ?? [], belongsIn: `${baseVars.season} Programming`, anchor: a.anchor ?? null, offset: a.offset ?? null, due: a.due, past: a.past })),
+    annualViolations: ann.violations,
   };
 }
 
@@ -324,7 +393,8 @@ export function renderMarkdown(plan) {
   L.push(`${od.length} tasks are due before ${plan.today}. They are flagged below as **OVERDUE**; decide per task whether to do it late, compress, or drop.`, '');
   L.push(...(plan.violations.length ? plan.violations.map((v) => `- ${v.task} (due ${v.taskDue}) is blocked by ${v.blocker} due ${v.blockerDue}: blocker is later than the task. Adjust a date or the edge.`) : ['- no dependency-order violations']), '');
   L.push('## Annual and next-cycle items (NOT created in this project)', '');
-  for (const a of plan.annual) L.push(`- ${a.id} ${a.title} [${a.owner ?? a.role}] (${a.when}): belongs in ${a.belongsIn}${a.blockedBy.length ? `; after ${a.blockedBy.join(', ')}` : ''}${a.notes ? `. ${a.notes}` : ''}`);
+  for (const a of plan.annual) L.push(`- ${a.id} ${a.title} [${a.owner ?? a.role}] (${a.when})${a.due ? `, due ${a.due}${a.past ? ' (PAST)' : ''}` : ''}: belongs in ${a.belongsIn}${a.blockedBy.length ? `; after ${a.blockedBy.join(', ')}` : ''}${a.notes ? `. ${a.notes}` : ''}`);
+  for (const v of plan.annualViolations ?? []) L.push(`- DEPENDENCY ORDER (annual): ${v.task} (due ${v.taskDue}) is after ${v.blocker} (due ${v.blockerDue}): adjust an offset in annual.json.`);
   L.push('');
   L.push('## Tasks by group', '');
   for (const g of plan.groups) {

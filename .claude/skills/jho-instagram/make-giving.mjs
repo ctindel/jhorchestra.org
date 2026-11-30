@@ -7,12 +7,18 @@
  *   GivingTuesday-A  9:16 (340 CSS px wide -> 1080x1920)        same ideas, key text inside the story safe zone
  *   GivingTuesday-B  9:16
  *
- * CLI:  node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https gofundme url>] [--allow-manage-url]
- *   --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored). It must resolve to a folder inside <repo>/pr/.
- *   --url is the link the QR encodes. It must be https on gofundme.com. Default: GIVE_URL (the public /f/ link).
+ * CLI:  node .claude/skills/jho-instagram/make-giving.mjs [--data <campaign.<season>.json>] [--out <dir>] [--url <https gofundme url>]
+ *          [--allow-manage-url]
+ *   --data takes the season, goal, Giving Tuesday date and public link from a campaign file (jho-gofundme-campaign).
+ *   Without it, the 2026-2027 defaults (DEFAULT_COPY) are used, and the output is unchanged.
+ *   --out defaults to <repo>/pr/<Giving Tuesday yyyymmdd>_GivingTuesday (gitignored), i.e. pr/20261201_GivingTuesday
+ *   by default. It must resolve to a folder inside <repo>/pr/.
+ *   --url is the link the QR encodes. It must be https on gofundme.com. Default: the campaign's public link (GIVE_URL).
+ *   With --data, a --url that differs from the file's publicUrl is refused.
  *   --allow-manage-url lets a /manage/ (organizer dashboard) link be encoded. Without it, /manage/ is refused.
  *
- * Copy is fixed in this file. The date, the $10,000 goal and the link come from the brief. The presenter line
+ * Copy is fixed in this file, except the season, goal, date and link, which come from the campaign copy (DEFAULT_COPY, or
+ * --data). The presenter line
  * follows the design-system rule for social graphics (design-system/CLAUDE.md). No statistic, progress bar or
  * raised-so-far figure appears, and no "why" claim is made, since none was supplied. The GoFundMe link is encoded
  * in the QR code and shown as "gofundme.com". Squares say "Link in bio". Stories say "Tap to give" and leave an
@@ -21,7 +27,7 @@
  * Built on make-instagram.mjs (kit components, page shell, zoom-exact artboards, overflow check) and jho-render
  * (renderPage). The QR is from qr.mjs, which has no dependencies.
  */
-import { mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
@@ -30,15 +36,19 @@ import {
   artboard, css, isInside, mosaic, NS, overflowProblems, page, parseArgs, resolveOutDir, STORY, SQUARE, wordmark,
 } from './make-instagram.mjs';
 import { qrSvg } from './qr.mjs';
+import { refuseUnsafeTargets } from './make-gofundme-cover.mjs';
+import { copyFor, DEFAULT_COPY, loadCampaign } from '../jho-gofundme-campaign/campaign.mjs';
 
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(SKILL_DIR, '../../..');
 const DS_ROOT = path.join(REPO, 'design-system');
+/** Output folder for the 2026-2027 campaign. Other seasons: defaultGivingOut(copy). */
 const DEFAULT_OUT = path.join(REPO, 'pr', '20261201_GivingTuesday');
 
-export const ISO = '2026-12-01';
-export const GIVING_DAY = 'Tuesday, December 1, 2026';
-export const GOAL = '$10,000';
+/** The 2026-2027 values, from DEFAULT_COPY (campaign.mjs, pinned to campaign.2026-2027.json by a test). */
+export const ISO = DEFAULT_COPY.givingIso;
+export const GIVING_DAY = DEFAULT_COPY.givingDay;
+export const GOAL = DEFAULT_COPY.goal;
 const PRESENTS = 'The Jackson Heights Beautification Group Presents';
 const HANDLE = '@jhorchestra';
 /** Brand line from the kit's IG-Brand card (design-system/ui_kits/print_social/Social.jsx). Not a claim. */
@@ -49,7 +59,7 @@ const BRAND_LINE = 'An orchestra as many voices — tuned to the rhythm of Jacks
  * (organizer dashboard) link unless allowManageUrl is set (--allow-manage-url), so a dashboard link cannot
  * reach the graphics by accident. Override with --url for any other https gofundme.com link.
  */
-export const GIVE_URL = 'https://www.gofundme.com/f/jhorchestra-20262027-season';
+export const GIVE_URL = DEFAULT_COPY.url;
 /** Text shown on the graphics. The QR encodes the URL, not this. */
 export const GIVE_LABEL = 'gofundme.com';
 const GIVE_HOSTS = new Set(['gofundme.com', 'www.gofundme.com']);
@@ -103,7 +113,8 @@ const THEME = {
 };
 
 /**
- * Throws unless iso is a Tuesday. Giving Tuesday is the Tuesday after Thanksgiving, so a wrong date fails here.
+ * Throws unless iso is a Tuesday. This checks the weekday only. That the date is Giving Tuesday (the Tuesday after
+ * Thanksgiving, the 4th Thursday of November) is checked where the campaign file is validated, against the computed date.
  * @param {string} iso YYYY-MM-DD
  */
 export function assertGivingDay(iso = ISO) {
@@ -128,6 +139,11 @@ export function checkGiveUrl(url, { allowManage = false } = {}) {
   }
   if (u.protocol !== 'https:') throw new Error(`make-giving: the donation link must be https, got ${u.protocol}`);
   if (!GIVE_HOSTS.has(u.hostname)) throw new Error(`make-giving: the donation link must be on gofundme.com, got ${u.hostname}`);
+  // The QR must encode the bare public page: no userinfo, port, query (utm) or fragment. Same rules as campaign.mjs publicUrlProblems.
+  if (u.username || u.password) throw new Error('make-giving: the donation link must not carry a username or password');
+  if (u.port) throw new Error(`make-giving: the donation link must not carry a port, got ${u.port}`);
+  if (u.search) throw new Error('make-giving: the donation link must not carry a query string (no utm or other parameters)');
+  if (u.hash) throw new Error('make-giving: the donation link must not carry a fragment');
   if (/\/manage\//.test(u.pathname) && !allowManage) {
     throw new Error(
       `make-giving: ${url} is the GoFundMe organizer dashboard link (/manage/), not the public donation page. `
@@ -143,8 +159,8 @@ export function checkGiveUrl(url, { allowManage = false } = {}) {
  * @param {string} [arg] --out, or undefined for the default folder
  * @returns {Promise<string>} real absolute path
  */
-export async function resolveGivingOutDir(arg) {
-  const target = await resolveOutDir(arg ?? DEFAULT_OUT);
+export async function resolveGivingOutDir(arg, fallback = DEFAULT_OUT) {
+  const target = await resolveOutDir(arg ?? fallback);
   const prReal = path.join(await realpath(REPO), 'pr');
   if (!isInside(prReal, target)) {
     throw new Error(`make-giving: --out must be inside ${prReal}, got ${target}`);
@@ -180,7 +196,7 @@ function presenter(t, { size, letterSpacing, nowrap }) {
 /* ───────────────────────── 1:1 ───────────────────────── */
 
 /** Variant A, paper. The IG-Concert masthead, then "Giving Tuesday" and the goal, then the link footer. */
-function squareA(t, url) {
+function squareA(t, url, copy) {
   return `
 <div>
   ${presenter(t, { size: 15, letterSpacing: '0.23em', nowrap: true })}
@@ -188,20 +204,20 @@ function squareA(t, url) {
   <div style="${css({ marginTop: 10 })}">${mosaic('bar')}</div>
 </div>
 <div style="${css({ textAlign: 'center' })}">
-  <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">${esc(GIVING_DAY)}</div>
+  <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">${esc(copy.givingDay)}</div>
   <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 84, lineHeight: 1.02, letterSpacing: '-0.02em',
       color: t.accent, marginTop: 8, whiteSpace: 'nowrap' })}">Giving Tuesday</div>
   <div style="${css({ marginTop: 18, paddingTop: 14, borderTop: `2px solid ${t.rule}` })}">
     <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">Goal</div>
-    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 92, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 4 })}">${esc(GOAL)}</div>
-    <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, lineHeight: 1.3, color: t.muted, marginTop: 14, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</div>
+    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 92, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 4 })}">${esc(copy.goal)}</div>
+    <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, lineHeight: 1.3, color: t.muted, marginTop: 14, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s ${copy.season} season.</div>
   </div>
 </div>
 ${footer(t, SQUARE_QR, url)}`;
 }
 
 /** Variant B, ink. The IG-Brand card: the headline is the ask, then the kit's brand line. Nothing else is claimed. */
-function squareB(t, url) {
+function squareB(t, url, copy) {
   return `
 <div>
   ${presenter(t, { size: 15, letterSpacing: '0.23em', nowrap: true })}
@@ -209,8 +225,8 @@ function squareB(t, url) {
   <div style="${css({ marginTop: 10 })}">${mosaic('bar')}</div>
 </div>
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
-  <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">Giving Tuesday · December 1, 2026</div>
-  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 52, lineHeight: 1.04, letterSpacing: '-0.02em', color: t.text, marginTop: 14 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2026–2027 season</div>
+  <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.22em' })}">Giving Tuesday · ${esc(copy.givingDate)}</div>
+  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 52, lineHeight: 1.04, letterSpacing: '-0.02em', color: t.text, marginTop: 14 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(copy.goal)}</span> for the ${copy.season} season</div>
   <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, lineHeight: 1.3, color: t.muted, marginTop: 16, maxWidth: 480 })}">${esc(BRAND_LINE)}</div>
 </div>
 ${footer(t, SQUARE_QR, url)}`;
@@ -251,16 +267,16 @@ function storyMark(t) {
  * Variant A story, paper. The goal figure is the largest type on the graphic and spans about 85% of the width. The
  * middle block is centred between the wordmark and the footer. Content spans 215 to 1665 output px.
  */
-function storyA(t, url) {
+function storyA(t, url, copy) {
   return `
 ${storyTop(t)}
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' })}">
   <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 500, fontSize: 40, lineHeight: 1.02, letterSpacing: '-0.01em', color: t.accent })}">Giving Tuesday</div>
-  <div style="${css({ fontSize: 14, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.18em', color: t.text, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
+  <div style="${css({ fontSize: 14, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.18em', color: t.text, marginTop: 4 })}">${esc(copy.givingDay)}</div>
   <div style="${css({ alignSelf: 'stretch', marginTop: 10, paddingTop: 8, borderTop: `1.5px solid ${t.rule}` })}">
     <div style="${css({ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em', color: t.accent })}">Goal</div>
-    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 76, lineHeight: 0.92, letterSpacing: '-0.02em', color: t.goal, marginTop: 2, whiteSpace: 'nowrap' })}">${esc(GOAL)}</div>
-    <p style="${css({ margin: '10px 0 0', fontSize: 13, lineHeight: 1.3, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</p>
+    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 76, lineHeight: 0.92, letterSpacing: '-0.02em', color: t.goal, marginTop: 2, whiteSpace: 'nowrap' })}">${esc(copy.goal)}</div>
+    <p style="${css({ margin: '10px 0 0', fontSize: 13, lineHeight: 1.3, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s ${copy.season} season.</p>
   </div>
 </div>
 ${storyFooter(t, url)}`;
@@ -270,13 +286,13 @@ ${storyFooter(t, url)}`;
  * Variant B story, ink. The headline is the ask, set large and balanced over four lines. The kit's brand line is
  * left out so the headline and the footer keep the story's safe zones.
  */
-function storyB(t, url) {
+function storyB(t, url, copy) {
   return `
 ${storyTop(t)}
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' })}">
   <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em' })}">Giving Tuesday</div>
-  <div style="${css({ fontSize: 18, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
-  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 39, lineHeight: 1.02, letterSpacing: '-0.02em', color: t.text, marginTop: 14, textWrap: 'balance' })}">Help us reach <span style="${css({ color: t.goal, whiteSpace: 'nowrap' })}">${esc(GOAL)}</span> for the <span style="${css({ whiteSpace: 'nowrap' })}">2026–2027</span> season</div>
+  <div style="${css({ fontSize: 18, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(copy.givingDay)}</div>
+  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 39, lineHeight: 1.02, letterSpacing: '-0.02em', color: t.text, marginTop: 14, textWrap: 'balance' })}">Help us reach <span style="${css({ color: t.goal, whiteSpace: 'nowrap' })}">${esc(copy.goal)}</span> for the <span style="${css({ whiteSpace: 'nowrap' })}">${copy.season}</span> season</div>
 </div>
 ${storyFooter(t, url)}`;
 }
@@ -323,11 +339,11 @@ const LAYOUTS = {
  * @returns {Array<{key: string, variant: string, ratio: string, cssW: number, cssH: number, outW: number, outH: number,
  *   inset: {l: number, r: number, t: number, b: number}, html: string}>}
  */
-export function buildGiving(dsp, url = GIVE_URL) {
-  assertGivingDay(ISO);
+export function buildGiving(dsp, url = GIVE_URL, copy = DEFAULT_COPY) {
+  assertGivingDay(copy.givingIso);
   return Object.entries(LAYOUTS).map(([key, L]) => {
     const t = THEME[L.variant];
-    const artboardHtml = artboard(L.geo, frame(t, L.ratio), L.body(t, url));
+    const artboardHtml = artboard(L.geo, frame(t, L.ratio), L.body(t, url, copy));
     return {
       key, variant: L.variant, ratio: L.ratio, cssW: L.geo.cssW, cssH: L.geo.cssH, outW: L.geo.outW, outH: L.geo.outH,
       inset: L.inset, html: page(`Giving Tuesday ${L.variant} ${L.ratio}`, dsp, artboardHtml),
@@ -373,18 +389,22 @@ export async function boundsProblems(pg, g) {
  *   outDir is a real path already checked by resolveGivingOutDir. render is injectable for tests.
  * @returns {Promise<Array<{graphic: string, ratio: string, html: string, png: string, size: string, hosts: string[], warnings: string[]}>>}
  */
-export async function renderGiving({ outDir, render = renderPage, url = GIVE_URL, allowManageUrl = false }) {
+export async function renderGiving({ outDir, render = renderPage, copy = DEFAULT_COPY, url = copy.url, allowManageUrl = false }) {
   checkGiveUrl(url, { allowManage: allowManageUrl });
   await mkdir(outDir, { recursive: true });
   const fileDsp = path.relative(outDir, await realpath(DS_ROOT)).split(path.sep).join('/');
-  const served = buildGiving('.', url);
-  const files = buildGiving(fileDsp, url);
-  const results = [];
-  const pngs = [];
+  const served = buildGiving('.', url, copy);
+  const files = buildGiving(fileDsp, url, copy);
+  const baseOf = (g) => `JHO_${copy.givingIso}_GivingTuesday-${g.variant}_${g.ratio}`;
+  // Same pattern as make-gofundme-cover.mjs: render and write into a temp folder inside outDir, refuse symlinks and folders at
+  // the final paths before and after, then move every file into place. A failed run leaves earlier output untouched.
+  const finalPaths = served.flatMap((g) => [path.join(outDir, baseOf(g) + '.png'), path.join(outDir, baseOf(g) + '.html')]);
+  await refuseTargets(finalPaths);
+  const tmp = await mkdtemp(path.join(outDir, '.gfm-giving-'));
   try {
+    const results = [];
     for (const g of served) {
-      const base = `JHO_${ISO}_GivingTuesday-${g.variant}_${g.ratio}`;
-      const pngPath = path.join(outDir, base + '.png');
+      const base = baseOf(g);
       const r = await render({
         root: DS_ROOT,
         pagePath: '/' + base + '.html',
@@ -394,36 +414,56 @@ export async function renderGiving({ outDir, render = renderPage, url = GIVE_URL
         viewport: { width: g.outW, height: g.outH },
         scale: 1,
         selector: '.ig-artboard',
-        png: pngPath,
+        png: path.join(tmp, base + '.png'),
         assertions: async (pg) => [...(await overflowProblems(pg)), ...(await boundsProblems(pg, g))],
       });
-      pngs.push(pngPath);
       if (r.png.width !== g.outW || r.png.height !== g.outH) {
         throw new Error(`${base}.png is ${r.png.width}x${r.png.height}, expected ${g.outW}x${g.outH}`);
       }
       results.push({
-        graphic: `GivingTuesday-${g.variant}`, ratio: g.ratio, html: path.join(outDir, base + '.html'), png: pngPath,
-        size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings,
+        graphic: `GivingTuesday-${g.variant}`, ratio: g.ratio, html: path.join(outDir, base + '.html'),
+        png: path.join(outDir, base + '.png'), size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings,
       });
     }
+    // HTML paths are relative to outDir (where the files end up), so the temp folder does not change them.
+    for (const f of files) {
+      const g = served.find((s) => s.key === f.key);
+      await writeFile(path.join(tmp, baseOf(g) + '.html'), f.html, { encoding: 'utf8', flag: 'wx' });
+    }
+    await refuseTargets(finalPaths);
+    for (const g of served) {
+      for (const ext of ['png', 'html']) await rename(path.join(tmp, `${baseOf(g)}.${ext}`), path.join(outDir, `${baseOf(g)}.${ext}`));
+    }
+    return results;
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+/** refuseUnsafeTargets from the cover generator, with this script's name in the message. */
+async function refuseTargets(paths) {
+  try {
+    await refuseUnsafeTargets(paths);
   } catch (err) {
-    await Promise.all(pngs.map((p) => unlink(p).catch(() => {})));
-    throw err;
+    throw new Error(err.message.replace('make-gofundme-cover:', 'make-giving:'));
   }
-  for (const f of files) {
-    const g = served.find((s) => s.key === f.key);
-    const base = `JHO_${ISO}_GivingTuesday-${g.variant}_${g.ratio}`;
-    await writeFile(path.join(outDir, base + '.html'), f.html, 'utf8');
-  }
-  return results;
+}
+
+/** Default output folder for a campaign: <repo>/pr/<Giving Tuesday yyyymmdd>_GivingTuesday (the 2026 value is DEFAULT_OUT). */
+export function defaultGivingOut(copy) {
+  return path.join(REPO, 'pr', `${copy.compact}_GivingTuesday`);
 }
 
 async function cli(argv) {
   const allowManageUrl = argv.includes('--allow-manage-url');
   const a = parseArgs(argv.filter((x) => x !== '--allow-manage-url'));
-  const outDir = await resolveGivingOutDir(a.out);
-  const url = a.url ?? GIVE_URL;
-  console.log(JSON.stringify(await renderGiving({ outDir, url, allowManageUrl }), null, 2));
+  const copy = a.data === undefined ? DEFAULT_COPY : copyFor(await loadCampaign(a.data));
+  if (a.data !== undefined && a.url !== undefined && a.url !== copy.url) {
+    throw new Error(`make-giving: --url ${a.url} differs from the campaign file's publicUrl (${copy.url}). Fix the file or drop --url.`);
+  }
+  const outDir = await resolveGivingOutDir(a.out, a.data === undefined ? DEFAULT_OUT : defaultGivingOut(copy));
+  const url = a.url ?? copy.url;
+  console.log(JSON.stringify(await renderGiving({ outDir, copy, url, allowManageUrl }), null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

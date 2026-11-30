@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "season": "2026-2027",
+  "title": "Support the Jackson Heights Orchestra 2026-2027 Season",
+  "goal": 10000,
+  "slug": "jhorchestra-20262027-season",
+  "publicUrl": "https://www.gofundme.com/f/jhorchestra-20262027-season",
+  "organizer": "Chad Tindel (account owner) for the Jackson Heights Beautification Group",
+  "givingTuesdayIso": "2026-12-01",
+  "launchIso": "2026-07-01",
+  "photo": {
+    "path": "assets/photos/orchestra.jpg",
+    "credit": null,
+    "confirmed": false,
+    "note": "Repo photo EXIF date is 2025-03-19. Confirm it shows the current ensemble and who holds the rights before rendering."
+  },
+  "driveFolderIds": {
+    "seasonParent": "1b7_vgJrHh0YXGO-YteeWQpSUpygIYeS7",
+    "gofundme": "1p1Jql3wU83uGIWH4vSRvdiIcZDCVgrik"
+  }
+}

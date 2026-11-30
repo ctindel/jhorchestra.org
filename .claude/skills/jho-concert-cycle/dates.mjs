@@ -36,6 +36,15 @@ export function seasonOf(iso) {
   const start = +iso.slice(5, 7) >= 8 ? y : y - 1;
   return `${start}-${start + 1}`;
 }
+/**
+ * Giving Tuesday for a calendar year: the Tuesday after US Thanksgiving, the 4th Thursday of November (Thursday + 5 days).
+ * 2026 -> 2026-12-01. Computed, never looked up, so a wrong year cannot pass silently.
+ */
+export function givingTuesdayIso(year) {
+  const firstThursday = 1 + ((4 - new Date(Date.UTC(year, 10, 1)).getUTCDay() + 7) % 7);
+  const thanksgiving = firstThursday + 21;
+  return addDays(`${year}-11-${String(thanksgiving).padStart(2, '0')}`, 5);
+}
 export function todayIso(now = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
