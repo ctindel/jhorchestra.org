@@ -119,11 +119,10 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
 - **Copy is fixed in the script**, not taken from a JSON. The date, the `$10,000` goal and the link come from the brief.
   The presenter line follows the design-system social rule in `design-system/CLAUDE.md`. No progress bar, no
   raised-so-far figure, no "why" claim (none was supplied).
-- **The link.** The QR encodes the link from `--url`, or `GIVE_URL` if no `--url` is given. `GIVE_URL` is the brief's
-  `/manage/` URL (the organizer dashboard), which is not yet confirmed. The run refuses any `/manage/` link unless
-  `--allow-manage-url` is passed. `--url` must be https on gofundme.com. The public page is probably
-  `https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season`. Pass it with `--url` once
-  confirmed, or change `GIVE_URL`. The visible text is `gofundme.com` either way.
+- **The link.** The QR encodes `GIVE_URL`, the confirmed public page
+  `https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season`, unless `--url` gives another link.
+  `--url` must be https on gofundme.com. The run refuses any `/manage/` (organizer dashboard) link unless
+  `--allow-manage-url` is passed. The visible text is `gofundme.com`.
 - **Squares** say "Link in bio". **Stories** do not. Instead the bottom block has "Tap to give" and an empty
   420 x 160 px area (`data-sticker-zone`) for the user's Instagram link sticker. Keep that area empty.
 - **QR** (`qr.mjs`) is dependency-free: byte mode, level M, versions 1 to 6 (the 85-byte link is version 6, 41 modules).

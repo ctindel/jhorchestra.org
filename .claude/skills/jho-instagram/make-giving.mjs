@@ -9,7 +9,7 @@
  *
  * CLI:  node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https gofundme url>] [--allow-manage-url]
  *   --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored). It must resolve to a folder inside <repo>/pr/.
- *   --url is the link the QR encodes. It must be https on gofundme.com. Default: GIVE_URL.
+ *   --url is the link the QR encodes. It must be https on gofundme.com. Default: GIVE_URL (the public /f/ link).
  *   --allow-manage-url lets a /manage/ (organizer dashboard) link be encoded. Without it, /manage/ is refused.
  *
  * Copy is fixed in this file. The date, the $10,000 goal and the link come from the brief. The presenter line
@@ -45,11 +45,11 @@ const HANDLE = '@jhorchestra';
 const BRAND_LINE = 'An orchestra as many voices — tuned to the rhythm of Jackson Heights.';
 
 /**
- * The link the QR code encodes, as given in the brief. It is the /manage/ URL, the organizer dashboard, so
- * renderGiving refuses it unless allowManageUrl is set (--allow-manage-url). The public campaign page is probably
- * https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season. Pass it with --url once confirmed.
+ * The public donation link the QR code encodes. Confirmed by the user. renderGiving still refuses a /manage/
+ * (organizer dashboard) link unless allowManageUrl is set (--allow-manage-url), so a dashboard link cannot
+ * reach the graphics by accident. Override with --url for any other https gofundme.com link.
  */
-export const GIVE_URL = 'https://www.gofundme.com/manage/support-the-jackson-heights-orchestra-20262027-season';
+export const GIVE_URL = 'https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season';
 /** Text shown on the graphics. The QR encodes the URL, not this. */
 export const GIVE_LABEL = 'gofundme.com';
 const GIVE_HOSTS = new Set(['gofundme.com', 'www.gofundme.com']);

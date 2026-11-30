@@ -17,7 +17,8 @@ import { encodeQr, formatBits, qrSvg, rsGenerator, rsRemainder } from './qr.mjs'
 
 const DSP = '../design-system';
 /** The public campaign page. Expected to be the link to publish once the user confirms it. */
-const PUBLIC_URL = 'https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season';
+/** The organizer dashboard link. Used only to exercise the guard. It is never the default. */
+const MANAGE_URL = 'https://www.gofundme.com/manage/support-the-jackson-heights-orchestra-20262027-season';
 const REPO = fileURLToPath(new URL('../../..', import.meta.url));
 
 /** Reads the 15 format bits back from the matrix, first copy (ISO 18004 Figure 25 positions). */
@@ -83,7 +84,7 @@ test('format bits: the known constants for level M, masks 0, 1 and 7', () => {
 
 test('the mask the encoder reports is the one read back from the format bits in the matrix', () => {
   // Why: a reader undoes the mask from these bits. If they disagree with the data, every module flips and the code fails.
-  for (const url of [GIVE_URL, PUBLIC_URL]) {
+  for (const url of [MANAGE_URL, GIVE_URL]) {
     const { modules, mask } = encodeQr(url);
     assert.ok(mask >= 0 && mask <= 7);
     assert.equal(readFormatFirst(modules), formatBits(mask));
@@ -91,7 +92,7 @@ test('the mask the encoder reports is the one read back from the format bits in 
 });
 
 test('format information is a valid BCH codeword and both copies agree', () => {
-  const { modules: m, size: N } = encodeQr(GIVE_URL);
+  const { modules: m, size: N } = encodeQr(MANAGE_URL);
   const second = (() => {
     let w = 0;
     for (let i = 0; i < 8; i++) w |= (m[8][N - 1 - i] ? 1 : 0) << i;
@@ -105,15 +106,15 @@ test('format information is a valid BCH codeword and both copies agree', () => {
 
 test('the GoFundMe link encodes as version 6 (41 modules), the smallest that fits 85 bytes at level M', () => {
   // Why: version 5 holds 84 bytes, so an off-by-one there would silently change the symbol size.
-  const { version, size } = encodeQr(GIVE_URL);
-  assert.equal(new TextEncoder().encode(GIVE_URL).length, 85);
+  const { version, size } = encodeQr(MANAGE_URL);
+  assert.equal(new TextEncoder().encode(MANAGE_URL).length, 85);
   assert.equal(version, 6);
   assert.equal(size, 41);
 });
 
 test('finder patterns, separators and timing patterns are where ISO 18004 puts them', () => {
   // Why: a reader locates the code by these. A misplaced finder means no scan at all.
-  const { modules: m, size: N } = encodeQr(GIVE_URL);
+  const { modules: m, size: N } = encodeQr(MANAGE_URL);
   for (let i = 0; i < 7; i++) {
     assert.equal(m[0][i], true, `top row of top-left finder, col ${i}`);
     assert.equal(m[6][i], true, `bottom row of top-left finder, col ${i}`);
@@ -133,8 +134,8 @@ test('finder patterns, separators and timing patterns are where ISO 18004 puts t
 test('golden hash of the module matrix, for the given link and the public link', () => {
   // Why: any change to the encoder shows up here. Both matrices were decoded by macOS Vision after this was
   // recorded (the rendered PNGs decode to the exact URL). A change must be re-verified with a decoder, not just re-hashed.
-  assert.equal(matrixHash(GIVE_URL), '8bd31fb526ade28e34c4c413c7360a6b90df10109359a8d6e84f0b01c90044ab');
-  assert.equal(matrixHash(PUBLIC_URL), 'c2c61a190af8a08aa7dc74cd3b8fc972070ee82ec0c5f2d181a651c419201a93');
+  assert.equal(matrixHash(MANAGE_URL), '8bd31fb526ade28e34c4c413c7360a6b90df10109359a8d6e84f0b01c90044ab');
+  assert.equal(matrixHash(GIVE_URL), 'c2c61a190af8a08aa7dc74cd3b8fc972070ee82ec0c5f2d181a651c419201a93');
 });
 
 test('text longer than version 6 at level M is refused, not encoded wrong', () => {
@@ -145,12 +146,12 @@ test('text longer than version 6 at level M is refused, not encoded wrong', () =
 test('qrSvg puts a 4-module quiet zone around the symbol, and escapes caller colours', () => {
   // Why: no quiet zone and readers miss the code. Dark-on-light is what the paper plate guarantees. Colours and style
   // are attribute values, so a quote in them must not break out of the attribute.
-  const svg = qrSvg(GIVE_URL, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)' });
+  const svg = qrSvg(MANAGE_URL, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)' });
   assert.match(svg, /viewBox="0 0 49 49"/);
   assert.match(svg, /<rect width="49" height="49" style="fill:var\(--jho-paper\)"\/>/);
   assert.match(svg, /<path style="fill:var\(--jho-ink\)"/);
   assert.match(svg, /shape-rendering="crispEdges"/);
-  const hostile = qrSvg(PUBLIC_URL, { ink: 'red" onload="x', paper: '#fff' });
+  const hostile = qrSvg(GIVE_URL, { ink: 'red" onload="x', paper: '#fff' });
   assert.doesNotMatch(hostile, /onload="x/);
   assert.match(hostile, /fill:red&quot; onload=&quot;x/);
 });
@@ -159,12 +160,12 @@ test('qrSvg puts a 4-module quiet zone around the symbol, and escapes caller col
 
 test('the /manage/ organizer link is refused unless explicitly allowed', () => {
   // Why: the brief's link is the organizer dashboard. A graphic that sends donors there is wrong, so this is loud.
-  assert.throws(() => checkGiveUrl(GIVE_URL), /organizer dashboard link \(\/manage\/\).*--allow-manage-url/);
-  assert.equal(checkGiveUrl(GIVE_URL, { allowManage: true }), GIVE_URL);
+  assert.throws(() => checkGiveUrl(MANAGE_URL), /organizer dashboard link \(\/manage\/\).*--allow-manage-url/);
+  assert.equal(checkGiveUrl(MANAGE_URL, { allowManage: true }), MANAGE_URL);
 });
 
 test('the public /f/ link passes without any flag', () => {
-  assert.equal(checkGiveUrl(PUBLIC_URL), PUBLIC_URL);
+  assert.equal(checkGiveUrl(GIVE_URL), GIVE_URL);
 });
 
 test('the link must be https on gofundme.com', () => {
@@ -185,9 +186,9 @@ test('the output folder must resolve inside <repo>/pr/', async () => {
 
 /* ───────────────────────── content rules ───────────────────────── */
 
-test('the default link is the given /manage/ URL, and the visible label is gofundme.com', () => {
+test('the default link is the confirmed public /f/ URL, and the visible label is gofundme.com', () => {
   // Pins the link the brief gave. Changing it is a deliberate edit, and the guard above applies to it.
-  assert.equal(GIVE_URL, 'https://www.gofundme.com/manage/support-the-jackson-heights-orchestra-20262027-season');
+  assert.equal(GIVE_URL, 'https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season');
   assert.equal(GIVE_LABEL, 'gofundme.com');
 });
 
@@ -228,9 +229,9 @@ test('the only dollar figure on any graphic is $10,000', () => {
 test('the QR in each graphic is built from the link passed in', () => {
   // Why: the link that ends up in the page must be the one the caller validated.
   const qrFor = (url) => qrSvg(url, { ink: 'var(--jho-ink)', paper: 'var(--jho-paper)', style: 'width:100%;height:100%' });
-  for (const g of buildGiving(DSP, PUBLIC_URL)) {
-    assert.ok(g.html.includes(qrFor(PUBLIC_URL)), `${g.key} encodes the public link`);
-    assert.ok(!g.html.includes(qrFor(GIVE_URL)), `${g.key} does not encode the dashboard link`);
+  for (const g of buildGiving(DSP, GIVE_URL)) {
+    assert.ok(g.html.includes(qrFor(GIVE_URL)), `${g.key} encodes the public link`);
+    assert.ok(!g.html.includes(qrFor(MANAGE_URL)), `${g.key} does not encode the dashboard link`);
   }
 });
 
@@ -298,7 +299,7 @@ test('renderGiving writes four PNG and HTML pairs with the injected renderer', a
   try {
     const calls = [];
     const results = await renderGiving({
-      outDir: dir, url: PUBLIC_URL, render: async (opts) => { calls.push(opts); return fakeOk(opts); },
+      outDir: dir, url: GIVE_URL, render: async (opts) => { calls.push(opts); return fakeOk(opts); },
     });
     assert.equal(results.length, 4);
     assert.equal(calls.length, 4);
@@ -326,10 +327,10 @@ test('renderGiving refuses the /manage/ link before any render, unless allowMana
   try {
     let calls = 0;
     const render = async (opts) => { calls++; return fakeOk(opts); };
-    await assert.rejects(renderGiving({ outDir: dir, render }), /organizer dashboard link/);
+    await assert.rejects(renderGiving({ outDir: dir, url: MANAGE_URL, render }), /organizer dashboard link/);
     assert.equal(calls, 0);
     assert.deepEqual(await readdir(dir), []);
-    await renderGiving({ outDir: dir, render, allowManageUrl: true });
+    await renderGiving({ outDir: dir, url: MANAGE_URL, render, allowManageUrl: true });
     assert.equal(calls, 4);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -346,7 +347,7 @@ test('renderGiving writes no HTML, and removes the PNGs it wrote, when a render 
       if (n === 3) throw new Error('simulated overflow failure');
       return fakeOk(opts);
     };
-    await assert.rejects(renderGiving({ outDir: dir, url: PUBLIC_URL, render: flaky }), /simulated overflow failure/);
+    await assert.rejects(renderGiving({ outDir: dir, url: GIVE_URL, render: flaky }), /simulated overflow failure/);
     assert.deepEqual(await readdir(dir), []);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -357,7 +358,7 @@ test('renderGiving fails when a PNG is not the expected size', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'giving-test-'));
   try {
     const wrong = async (opts) => ({ png: { width: opts.width, height: opts.height - 2 }, hosts: [], warnings: [] });
-    await assert.rejects(renderGiving({ outDir: dir, url: PUBLIC_URL, render: wrong }), /expected 1080x1080|expected 1080x1920/);
+    await assert.rejects(renderGiving({ outDir: dir, url: GIVE_URL, render: wrong }), /expected 1080x1080|expected 1080x1920/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
