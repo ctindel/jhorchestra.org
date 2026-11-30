@@ -12,7 +12,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   assertGivingDay, boundsProblems, buildGiving, checkGiveUrl, GIVE_LABEL, GIVE_URL, renderGiving, resolveGivingOutDir,
+  STORY_BOTTOM_OUT, STORY_QR,
 } from './make-giving.mjs';
+import { STORY } from './make-instagram.mjs';
 import { encodeQr, formatBits, qrSvg, rsGenerator, rsRemainder } from './qr.mjs';
 
 const DSP = '../design-system';
@@ -246,6 +248,20 @@ test('squares say "Link in bio"; stories do not, and stories leave an empty stic
       assert.match(g.html, /<div data-sticker-zone="420x160" style="[^"]*"><\/div>/, `${g.key} has an empty 420x160 sticker zone`);
     }
   }
+});
+
+test('the story QR is 280 to 320 output px, and at least 4 px per module (49 modules with the quiet zone)', () => {
+  // Why: a phone reads the story QR at the display size. Below 4 px per module the scan fails, and the plate
+  // must stay large enough to show the block at a glance.
+  const outPx = (STORY_QR * STORY.outW) / STORY.cssW;
+  assert.ok(outPx >= 280 && outPx <= 320, `story QR is ${outPx.toFixed(1)} output px`);
+  assert.ok(outPx / 49 >= 4, `story QR is ${(outPx / 49).toFixed(2)} px per module`);
+});
+
+test('the story sticker zone ends above the 1670 px bottom safe-zone edge (250 px from the frame bottom)', () => {
+  // Why: Instagram covers the bottom 250 px of a story with its reply bar, so the sticker zone and the QR must sit
+  // above that. The sticker itself is an empty 420 x 160 area that the user places in the app.
+  assert.ok(STORY_BOTTOM_OUT <= STORY.outH - 250, `sticker zone ends at ${STORY_BOTTOM_OUT} px`);
 });
 
 /* ───────────────────────── page checks ───────────────────────── */

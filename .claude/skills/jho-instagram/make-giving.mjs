@@ -56,7 +56,11 @@ const GIVE_HOSTS = new Set(['gofundme.com', 'www.gofundme.com']);
 
 /** Story safe zone: 250 px at the top and at the bottom of the 1920 px frame, in artboard CSS px. */
 const SAFE_CSS = (250 * STORY.cssH) / STORY.outH;
-const STORY_PAD = { top: 80, bottom: 80, side: 28 };
+/** Bottom edge of the story sticker zone, output px. Lower than 1560 would leave the block short of the 1670 edge. */
+export const STORY_BOTTOM_OUT = 1660;
+const STORY_PAD = {
+  top: 80, bottom: STORY.cssH - (STORY_BOTTOM_OUT * STORY.cssH) / STORY.outH, side: 28,
+};
 /** Empty area for the user's Instagram link sticker: 420 x 160 output px, in artboard CSS px. Keep it empty. */
 const STICKER = { w: (420 * STORY.cssW) / STORY.outW, h: (160 * STORY.cssH) / STORY.outH };
 /**
@@ -66,6 +70,13 @@ const STICKER = { w: (420 * STORY.cssW) / STORY.outW, h: (160 * STORY.cssH) / ST
 const SQUARE_QR = 128;
 /** Square wordmark height, CSS px. Reduced from 120 to make room for the larger QR. */
 const SQUARE_MARK = 96;
+/**
+ * Story QR size, CSS px. 92 CSS px is about 292 output px, which is 49 modules at about 6 output px each. That is
+ * larger than the square QR and still well above the 4 px per module minimum.
+ */
+export const STORY_QR = 92;
+/** Story wordmark height, CSS px. */
+const STORY_MARK = 72;
 
 const DISPLAY = 'var(--jho-font-display)';
 const TEXT = 'var(--jho-font-text)';
@@ -208,20 +219,23 @@ function footer(t, qrSize, url) {
 
 /* ───────────────────────── 9:16 ───────────────────────── */
 
-/** Variant A story, paper. Everything sits between the 80 px top and bottom padding, inside the 250 px safe zone. */
+/**
+ * Variant A story, paper. The goal figure is the largest type on the graphic. Everything sits inside the 250 px
+ * safe zones: the top block starts at the 80 px padding, and the sticker zone ends at STORY_BOTTOM_OUT.
+ */
 function storyA(t, url) {
   return `
 <div>
   ${presenter(t, { size: 9, letterSpacing: '0.16em', nowrap: false })}
-  <div style="${css({ marginTop: 10 })}">${wordmark({ color: t.wordmark, height: 70 })}</div>
+  <div style="${css({ marginTop: 8 })}">${wordmark({ color: t.wordmark, height: STORY_MARK })}</div>
 </div>
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
-  <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 500, fontSize: 32, lineHeight: 1.1, letterSpacing: '-0.01em', color: t.accent })}">Giving Tuesday</div>
-  <div style="${css({ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.18em', color: t.text, marginTop: 6 })}">${esc(GIVING_DAY)}</div>
-  <div style="${css({ marginTop: 8, paddingTop: 6, borderTop: `1.5px solid ${t.rule}` })}">
-    <div style="${css({ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em', color: t.accent })}">Goal</div>
-    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 46, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 2 })}">${esc(GOAL)}</div>
-    <p style="${css({ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.4, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</p>
+  <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 500, fontSize: 32, lineHeight: 1.05, letterSpacing: '-0.01em', color: t.accent })}">Giving Tuesday</div>
+  <div style="${css({ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.18em', color: t.text, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
+  <div style="${css({ marginTop: 6, paddingTop: 5, borderTop: `1.5px solid ${t.rule}` })}">
+    <div style="${css({ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em', color: t.accent })}">Goal</div>
+    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 56, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 2 })}">${esc(GOAL)}</div>
+    <p style="${css({ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.35, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</p>
   </div>
 </div>
 ${storyFooter(t, url)}`;
@@ -232,30 +246,30 @@ function storyB(t, url) {
   return `
 <div>
   ${presenter(t, { size: 9, letterSpacing: '0.16em', nowrap: false })}
-  <div style="${css({ marginTop: 10 })}">${wordmark({ color: t.wordmark, height: 70 })}</div>
+  <div style="${css({ marginTop: 8 })}">${wordmark({ color: t.wordmark, height: STORY_MARK })}</div>
 </div>
 <div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
-  <div style="${css({ fontSize: 10, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em' })}">Giving Tuesday</div>
-  <div style="${css({ fontSize: 14, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
-  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 30, lineHeight: 1.08, letterSpacing: '-0.02em', color: t.text, marginTop: 12 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2026–2027 season</div>
+  <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em' })}">Giving Tuesday</div>
+  <div style="${css({ fontSize: 16, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
+  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 33, lineHeight: 1.08, letterSpacing: '-0.02em', color: t.text, marginTop: 14 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2026–2027 season</div>
 </div>
 ${storyFooter(t, url)}`;
 }
 
 /**
- * Story bottom block: QR with the visible URL, then "Tap to give" and an empty 420 x 160 px area for the user's
- * Instagram link sticker. Stories say no "Link in bio" (the sticker is the link).
+ * Story bottom block: the QR with the visible URL, the handle and "Tap to give" beside it, then an empty 420 x 160 px
+ * area for the user's Instagram link sticker. Stories say no "Link in bio" (the sticker is the link).
  */
 function storyFooter(t, url) {
-  return `<div style="${css({ display: 'flex', flexDirection: 'column', gap: 10 })}">
-  <div style="${css({ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 8, borderTop: `1.5px solid ${t.footRule}` })}">
-    ${qrBlock(68, t, url, { label: false })}
-    <div style="${css({ display: 'flex', flexDirection: 'column', gap: 6 })}">
-      <div style="${css({ fontFamily: DISPLAY, fontWeight: 800, fontSize: 17, letterSpacing: '-0.01em', lineHeight: 1.1, whiteSpace: 'nowrap' })}">${esc(GIVE_LABEL)}</div>
-      <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700 })}">${esc(HANDLE)}</div>
+  return `<div style="${css({ display: 'flex', flexDirection: 'column', gap: 6 })}">
+  <div style="${css({ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 6, borderTop: `1.5px solid ${t.footRule}` })}">
+    ${qrBlock(STORY_QR, t, url, { label: false })}
+    <div style="${css({ display: 'flex', flexDirection: 'column', gap: 5 })}">
+      <div style="${css({ fontFamily: DISPLAY, fontWeight: 800, fontSize: 20, letterSpacing: '-0.01em', lineHeight: 1.1, whiteSpace: 'nowrap' })}">${esc(GIVE_LABEL)}</div>
+      <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700 })}">${esc(HANDLE)}</div>
+      <div style="${css({ fontSize: 11, color: t.accent, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', marginTop: 2 })}">Tap to give</div>
     </div>
   </div>
-  <div style="${css({ textAlign: 'center', fontSize: 11, color: t.accent, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase' })}">Tap to give</div>
   <div data-sticker-zone="420x160" style="${css({ width: STICKER.w, height: STICKER.h, margin: '0 auto' })}"></div>
 </div>`;
 }
@@ -265,7 +279,7 @@ function frame(t, ratio) {
   const pad = ratio === '1x1' ? '34px 40px 28px' : `${STORY_PAD.top}px ${STORY_PAD.side}px ${STORY_PAD.bottom}px`;
   return {
     background: t.ground, color: t.text, fontFamily: TEXT, padding: pad, boxSizing: 'border-box',
-    display: 'grid', gridTemplateRows: 'auto minmax(0,1fr) auto', gap: ratio === '1x1' ? 14 : 10,
+    display: 'grid', gridTemplateRows: 'auto minmax(0,1fr) auto', gap: ratio === '1x1' ? 14 : 8,
     position: 'relative', overflow: 'hidden',
   };
 }

@@ -123,8 +123,9 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
   `https://www.gofundme.com/f/support-the-jackson-heights-orchestra-20262027-season`, unless `--url` gives another link.
   `--url` must be https on gofundme.com. The run refuses any `/manage/` (organizer dashboard) link unless
   `--allow-manage-url` is passed. The visible text is `gofundme.com`.
-- **Squares** say "Link in bio". **Stories** do not. Instead the bottom block has "Tap to give" and an empty
-  420 x 160 px area (`data-sticker-zone`) for the user's Instagram link sticker. Keep that area empty.
+- **Squares** say "Link in bio". **Stories** do not. Instead the bottom block has the QR (about 292 px), the handle,
+  "Tap to give", and an empty 420 x 160 px area (`data-sticker-zone`) for the user's Instagram link sticker. The sticker
+  zone ends at y=1660 px, inside the bottom safe zone. Keep that area empty.
 - **QR** (`qr.mjs`) is dependency-free: byte mode, level M, versions 1 to 6 (the 85-byte link is version 6, 41 modules).
   It is drawn as SVG with a 4-module quiet zone on a paper plate, so it is dark on light on both grounds.
   Verified by decoding the rendered PNGs with macOS Vision (`VNDetectBarcodesRequest`), which returned the exact
