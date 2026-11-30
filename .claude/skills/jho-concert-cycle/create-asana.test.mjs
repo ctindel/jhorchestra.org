@@ -16,7 +16,6 @@ const base = buildPlan(c, { template: read('./template.json'), owners: read('./o
 const confirm = (p) => { const q = { ...p, confirmed: null }; q.confirmed = { at: '2026-11-28', sha256: planHash(q) }; return q; };
 const mkPlan = (confirmed = true) => (confirmed ? confirm(structuredClone(base)) : structuredClone(base));
 const NAME = 'JHO 2026.12.09 Concert';
-const OPTS = { pat: PAT, allowUnassigned: true, log: () => {} };
 
 const USERS = [
   { gid: 'u1', name: 'Alex Wen', email: 'alex@example.com' }, { gid: 'u2', name: 'Wenqi Li', email: 'wl@example.com' },
@@ -53,6 +52,9 @@ function fakeAsana(state = {}) {
   };
   return { fetchImpl, calls };
 }
+// Tasks with no assignee in the base plan, counted with the same rules run() uses (no local emails: exact-name matching).
+const UNASSIGNED_BASE = base.tasks.filter((t) => !matchUser({ ...t.owner, email: null }, USERS).gid).length;
+const OPTS = { pat: PAT, allowUnassigned: UNASSIGNED_BASE, allowNameMatch: true, localEmails: {}, log: () => {} };
 const quiet = () => { const lines = []; return { lines, log: (s) => lines.push(String(s)) }; };
 
 test('dry run makes only GET requests with redirect:error, creates nothing, never prints the PAT', async () => {
@@ -65,7 +67,7 @@ test('dry run makes only GET requests with redirect:error, creates nothing, neve
   const out = q.lines.join('\n');
   assert.match(out, /JHO 2026\.12\.09 Concert/);
   assert.match(out, /10 top-level group tasks, \d+ subtasks/);
-  assert.match(out, /Chad Tindel -> u3 \(name\)/);
+  assert.match(out, /Chad Tindel -> u3: Asana "Chad Tindel" <chad@example\.com>, matched by name/);
   assert.match(out, /UNASSIGNED: not an Asana user/);
   assert.ok(!out.includes(PAT));
 });
@@ -119,7 +121,7 @@ test('hostile plans are refused before any request: bad keys, __proto__, dates, 
 
 test('--create call order: project, section, group tasks, subtasks, then dependencies; counts match the plan', async () => {
   const plan = mkPlan(); const f = fakeAsana(); const q = quiet(); const maps = [];
-  const r = await run({ plan, planPath: '/x/cycle-plan.json', pat: PAT, allowUnassigned: true, create: true, fetchImpl: f.fetchImpl, log: q.log, write: (p, s) => maps.push([p, JSON.parse(s)]) });
+  const r = await run({ plan, planPath: '/x/cycle-plan.json', pat: PAT, allowUnassigned: UNASSIGNED_BASE, allowNameMatch: true, localEmails: {}, create: true, fetchImpl: f.fetchImpl, log: q.log, write: (p, s) => maps.push([p, JSON.parse(s)]) });
   const writes = f.calls.filter((x) => x.method !== 'GET');
   const idx = (pred) => writes.findIndex(pred);
   assert.equal(writes[0].route, '/projects');
@@ -287,14 +289,85 @@ test('PAT file: outside repo (realpath), mode 600, single line token; errors nev
 });
 
 test('assignee matching: email first, then name; external and unknown stay unassigned', () => {
-  assert.deepEqual(matchUser({ name: 'X', email: 'CHAD@example.com', asana: true }, USERS), { gid: 'u3', via: 'email' });
+  assert.deepEqual(matchUser({ name: 'X', email: 'CHAD@example.com', asana: true }, USERS), { gid: 'u3', via: 'email', asanaName: 'Chad Tindel', asanaEmail: 'chad@example.com' });
+  assert.equal(matchUser({ name: 'Libby', email: null, asana: true }, USERS).why, 'owner name has no workspace match yet');
   assert.equal(matchUser({ name: 'alice petre', email: null, asana: true }, USERS).gid, 'u4');
   assert.equal(matchUser({ name: 'Nobody', asana: true }, USERS).gid, null);
   assert.equal(matchUser({ name: 'Susan', asana: false }, USERS).gid, null);
   assert.equal(matchUser({ name: 'Dup', asana: true }, [{ gid: 'a', name: 'Dup' }, { gid: 'b', name: 'Dup' }]).why, 'ambiguous name');
 });
 
+test('a null owner (role with no name yet) is valid, unassigned, and never matched to a workspace user', () => {
+  const mut = (fn) => { const p = structuredClone(base); fn(p); return p; };
+  const nullOwner = { name: null, email: null, asana: true };
+  assert.deepEqual(matchUser(nullOwner, USERS), { gid: null, why: 'no owner named yet' });
+  assert.doesNotThrow(() => validatePlan(mut((p) => { p.tasks[0].owner = { ...p.tasks[0].owner, name: null }; })));
+  assert.throws(() => validatePlan(mut((p) => { delete p.tasks[0].owner.name; })), /missing owner/, 'an absent name is still refused');
+  const nullKeys = base.tasks.filter((t) => t.owner.name === null).map((t) => t.key);
+  assert.deepEqual(nullKeys.sort(), ['T088c', 'T088v', 'T140a']);
+});
+
+test('null-owner task (T088v): dry run prints NEEDS AN OWNER, never the word null, and only makes GET requests', async () => {
+  const f = fakeAsana(); const q = quiet();
+  await run({ ...OPTS, plan: mkPlan(false), fetchImpl: f.fetchImpl, log: q.log });
+  const out = q.lines.join('\n');
+  assert.match(out, /T088v\s+NEEDS AN OWNER \(unassigned\)/);
+  assert.doesNotMatch(out, /\bnull\b/);
+  assert.ok(f.calls.every((x) => x.method === 'GET'));
+});
+
+test('null-owner task (T088v): --create without --allow-unassigned, or with a wrong count, writes nothing', async () => {
+  const f = fakeAsana();
+  await assert.rejects(() => run({ ...OPTS, allowUnassigned: null, plan: mkPlan(), create: true, fetchImpl: f.fetchImpl }), /--allow-unassigned \d+/);
+  await assert.rejects(() => run({ ...OPTS, allowUnassigned: UNASSIGNED_BASE + 1, plan: mkPlan(), create: true, fetchImpl: f.fetchImpl }), new RegExp(`pass --allow-unassigned ${UNASSIGNED_BASE} `));
+  await assert.rejects(() => run({ ...OPTS, allowUnassigned: 0, plan: mkPlan(), create: true, fetchImpl: f.fetchImpl }), new RegExp(`pass --allow-unassigned ${UNASSIGNED_BASE} `));
+  assert.ok(f.calls.every((x) => x.method === 'GET'), 'nothing written');
+});
+
+test('null-owner task (T088v): with the exact count, the subtask POST has NO assignee key', async () => {
+  const f = fakeAsana();
+  await run({ ...OPTS, plan: mkPlan(), create: true, planPath: '/x/cycle-plan.json', fetchImpl: f.fetchImpl, write: () => {} });
+  const t88v = f.calls.find((x) => x.method === 'POST' && x.body?.data?.name?.startsWith('Recruit and confirm door volunteers'));
+  assert.ok(t88v, 'T088v was created');
+  assert.equal(Object.hasOwn(t88v.body.data, 'assignee'), false, 'no assignee key for an unowned task');
+  assert.ok(f.calls.filter((x) => x.method === 'POST' && x.body?.data?.assignee).length > 0, 'assigned tasks still carry an assignee');
+});
+
+test('name-only matches are labelled in the dry run and refused by --create unless --allow-name-match', async () => {
+  const f = fakeAsana(); const q = quiet();
+  const r = await run({ ...OPTS, allowNameMatch: false, plan: mkPlan(false), fetchImpl: f.fetchImpl, log: q.log });
+  assert.match(q.lines.join('\n'), /NAME-ONLY MATCH[^\n]*Chad Tindel/);
+  assert.ok(r.nameOnly.includes('Chad Tindel'));
+  const f2 = fakeAsana();
+  await assert.rejects(() => run({ ...OPTS, allowNameMatch: false, plan: mkPlan(), create: true, fetchImpl: f2.fetchImpl }), /--allow-name-match/);
+  assert.ok(f2.calls.every((x) => x.method === 'GET'), 'refused before any write');
+});
+
+test('an email in owners.local.json matches by email (not by name): no name-only match, and the Asana email is shown', async () => {
+  const f = fakeAsana(); const q = quiet();
+  const emails = { 'Chad Tindel': 'CHAD@example.com', 'Alice Petre': 'ap@example.com', 'Alex Wen': 'alex@example.com', 'Wenqi Li': 'wl@example.com' };
+  const r = await run({ ...OPTS, allowNameMatch: false, localEmails: emails, plan: mkPlan(false), fetchImpl: f.fetchImpl, log: q.log });
+  assert.match(q.lines.join('\n'), /Chad Tindel -> u3: Asana "Chad Tindel" <chad@example\.com>, matched by email/);
+  assert.deepEqual(r.nameOnly, []);
+});
+
+test('validatePlan refuses control characters in titles, notes, group and owner names, and any email in the plan', () => {
+  const mut = (fn) => { const p = structuredClone(base); fn(p); return p; };
+  const bad = (fn, re) => assert.throws(() => validatePlan(mut(fn)), re);
+  bad((p) => { p.tasks[0].title += '\x07'; }, /bad title/);
+  bad((p) => { p.tasks[0].title = 'a\nb'; }, /bad title/);
+  bad((p) => { p.tasks[0].notes = 'a\x00b'; }, /control characters/);
+  bad((p) => { p.groups[0].name += '\x1f'; }, /bad group name/);
+  bad((p) => { p.tasks[0].owner = { ...p.tasks[0].owner, name: 'Chad\x7f' }; }, /control characters/);
+  bad((p) => { p.tasks[0].owner = { ...p.tasks[0].owner, email: 'a@b.c' }; }, /carries an email/);
+  bad((p) => { p.tasks[0].owner = { ...p.tasks[0].owner, email: 5 }; }, /carries an email/);
+  bad((p) => { p.owners.coordinator.email = 'x@y.z'; }, /plan.owners carries an email/);
+  assert.doesNotThrow(() => validatePlan(mut((p) => { p.tasks[0].owner = { ...p.tasks[0].owner, email: null }; })), 'null email is allowed');
+});
+
 test('arg parsing', () => {
-  assert.deepEqual(parseArgs(['--plan', 'p.json', '--pat-file', 'f', '--create', '--allow-unassigned']), { planPath: 'p.json', patFile: 'f', create: true, allowUnassigned: true });
+  assert.deepEqual(parseArgs(['--plan', 'p.json', '--pat-file', 'f', '--create', '--allow-unassigned', '3', '--allow-name-match']), { planPath: 'p.json', patFile: 'f', create: true, allowUnassigned: 3, allowNameMatch: true });
+  assert.throws(() => parseArgs(['--plan', 'p.json', '--allow-unassigned']), /needs a value/, 'a bare flag is refused: the count is required');
+  assert.throws(() => parseArgs(['--plan', 'p.json', '--allow-unassigned', 'yes']), /exact count/);
   assert.throws(() => parseArgs(['--create']), /usage/);
 });

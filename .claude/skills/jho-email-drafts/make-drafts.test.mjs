@@ -211,12 +211,15 @@ describe('date math', () => {
 describe('content rules', () => {
   const all = generate(SAMPLE, KIT, { only: [...DEFAULT_TYPES, 'E-DONATION-DRIVE'] }).emails;
 
-  test('VY never appears: no VY, Victoria or Yam anywhere, for either sender', () => {
+  test('Victoria Yam (strings coordinator, not LC) is not in signatures or cc: she is absent from the LC names and the LC address, for either sender', () => {
+    // Nov 29 2026 minutes: she owns strings-personnel tasks only. The email skill never signs or copies her.
+    assert.ok(!KIT.config.lcNames.some((n) => /Victoria|Yam|\bVY\b/i.test(n)), 'lcNames excludes her');
+    assert.doesNotMatch(KIT.config.addresses.lc, /victoria|yam|\bvy\b/i, 'the LC address is not hers');
     for (const sender of ['Alex Wen', 'Wenqi Li']) {
       const c = clone(SAMPLE);
       c.sender = { name: sender };
       const out = everything(generate(c, KIT, { only: [...DEFAULT_TYPES, 'E-DONATION-DRIVE'] }).emails);
-      assert.ok(!/\bVY\b|Victoria|\bYam\b/i.test(out), `${sender}: a former member's name is in the output`);
+      assert.ok(!/\bVY\b|Victoria|\bYam\b/i.test(out), `${sender}: she appears in an email (signature or cc)`);
     }
     assert.equal(all.length, 16, 'the 15 default drafts plus the one-off');
   });
@@ -332,7 +335,7 @@ describe('content rules', () => {
 
   test('owners: cycle override beats owners.json beats the fallback constants', () => {
     const kitNoOwners = { ...KIT, owners: null };
-    assert.equal(ownerOf(kitNoOwners, {}, 'programBook'), 'Wenqi Li');
+    assert.equal(ownerOf(kitNoOwners, {}, 'programBook'), 'Libby', 'fallback mirrors owners.json (Nov 29 2026 minutes)');
     assert.equal(ownerOf(KIT, { ownersOverride: { programBook: 'Alice Petre' } }, 'programBook'), 'Alice Petre');
     assert.equal(ownerOf({ ...KIT, owners: { roles: { programBook: { name: 'Sam Example' } } } }, {}, 'programBook'), 'Sam Example');
     const c = clone(SAMPLE);

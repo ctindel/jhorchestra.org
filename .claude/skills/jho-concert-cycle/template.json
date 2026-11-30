@@ -364,8 +364,8 @@
   {
    "id": "T043",
    "group": "Personnel",
-   "title": "{coordinator} follows up to fill String personnel gaps",
-   "role": "coordinator",
+   "title": "Follow up to fill String personnel gaps",
+   "role": "stringsPersonnel",
    "anchor": "R1",
    "offset": -25,
    "blockedBy": [
@@ -378,7 +378,7 @@
    "id": "T044",
    "group": "Personnel",
    "title": "Follow up to fill Brass/WW personnel gaps",
-   "role": "assistantConductor",
+   "role": "windsPersonnel",
    "anchor": "R1",
    "offset": -25,
    "blockedBy": [
@@ -386,6 +386,19 @@
    ],
    "when": [],
    "notes": ""
+  },
+  {
+   "id": "T044b",
+   "group": "Personnel",
+   "title": "Fill percussion and keyboard (harp/piano) personnel gaps",
+   "role": "percussionKeysPersonnel",
+   "anchor": "R1",
+   "offset": -25,
+   "blockedBy": [
+    "T039"
+   ],
+   "when": [],
+   "notes": "Same due date and blockers as T044 (Brass/WW gaps). Nov 29 2026 minutes split the personnel roles; see owners.json."
   },
   {
    "id": "T045",
@@ -396,7 +409,8 @@
    "offset": -21,
    "blockedBy": [
     "T043",
-    "T044"
+    "T044",
+    "T044b"
    ],
    "when": [],
    "notes": ""
@@ -405,7 +419,7 @@
    "id": "T046",
    "group": "Personnel",
    "title": "Finalize brass and wind part assignments and send to {coordinator}",
-   "role": "assistantConductor",
+   "role": "windsPersonnel",
    "anchor": "R1",
    "offset": -17,
    "blockedBy": [
@@ -653,6 +667,19 @@
    "notes": "First contact. Venue may be a new one: see tour task."
   },
   {
+   "id": "T080r",
+   "group": "Venue",
+   "title": "Confirm with {venue} whether a reception follows the {cycle} concert (if any)",
+   "role": "venue",
+   "anchor": "FS",
+   "offset": -21,
+   "blockedBy": [
+    "T080"
+   ],
+   "when": [],
+   "notes": "Asked in the same first-contact timing as T080 (Nov 29 2026 venue list). Skip or answer 'none' if there is no reception."
+  },
+  {
    "id": "T081",
    "group": "Venue",
    "title": "{conductor} tours {venue} to assess space and operational needs",
@@ -684,7 +711,7 @@
    "id": "T084a",
    "group": "Venue",
    "title": "Request the certificate of insurance from the insurer, naming {venue} as certificate holder",
-   "role": "venue",
+   "role": "insuranceLiaison",
    "anchor": "T",
    "offset": -80,
    "blockedBy": [
@@ -698,7 +725,7 @@
    "id": "T084",
    "group": "Venue",
    "title": "Send the certificate of insurance to {venue}",
-   "role": "venue",
+   "role": "insuranceLiaison",
    "anchor": "T",
    "offset": -72,
    "blockedBy": [
@@ -734,7 +761,7 @@
     "T083"
    ],
    "when": [],
-   "notes": "Skills require a verified address and explicit parking answer."
+   "notes": "Skills require a verified address and explicit parking answer. Also confirm with the venue: parking access, time in and out, and storage and tear-down times (folded in here from the Nov 29 2026 venue list; T089 covers overnight equipment)."
   },
   {
    "id": "T086",
@@ -774,10 +801,37 @@
    "anchor": "T",
    "offset": -3,
    "blockedBy": [
-    "T083"
+    "T083",
+    "T088v"
    ],
    "when": [],
    "notes": "Proposed addition."
+  },
+  {
+   "id": "T088v",
+   "group": "Venue",
+   "title": "Recruit and confirm door volunteers (ushers/greeters, door donations table)",
+   "role": "volunteerCoordinator",
+   "anchor": "T",
+   "offset": -14,
+   "blockedBy": [
+    "T085"
+   ],
+   "when": [],
+   "notes": "Nov 29 2026 minutes: no owner named yet. Due about 2 weeks before the concert; blocks T088 day-of logistics."
+  },
+  {
+   "id": "T088c",
+   "group": "Venue",
+   "title": "Arrange set-up and tear-down crew for the concert{dressVenueClause}",
+   "role": "volunteerCoordinator",
+   "anchor": "T",
+   "offset": -14,
+   "blockedBy": [
+    "T085"
+   ],
+   "when": [],
+   "notes": "Nov 29 2026 minutes: no owner named yet. Same timing as T088v. Covers the dress rehearsal too when there is one."
   },
   {
    "id": "T089",
@@ -797,8 +851,8 @@
   {
    "id": "T100",
    "group": "Program Book",
-   "title": "Ask {conductor} to create or source program notes by Sunday {PN}",
-   "role": "programBook",
+   "title": "Write the {cycle} program notes (get input from {conductor}) by Sunday {PN}",
+   "role": "programNotes",
    "anchor": "T",
    "offset": -47,
    "blockedBy": [
@@ -812,8 +866,8 @@
   {
    "id": "T101",
    "group": "Program Book",
-   "title": "Remind {conductor} to create/collect program notes",
-   "role": "programBook",
+   "title": "Check the program notes are written; remind {conductor} to send them by Sunday {PN}",
+   "role": "programNotes",
    "anchor": "T",
    "offset": -33,
    "blockedBy": [
@@ -822,17 +876,18 @@
    "when": [
     "notSummer"
    ],
-   "notes": ""
+   "notes": "Completion check: this is the 'program notes written' gate for T102 (the conductor's send)."
   },
   {
    "id": "T102",
    "group": "Program Book",
-   "title": "{conductor} sends program notes to the program-book owner (Sunday); notes created with jho-program-notes",
+   "title": "{conductor} sends the program notes {programNotes} wrote to the program-book owner (Sunday); notes created with jho-program-notes",
    "role": "conductor",
    "anchor": "T",
    "offset": -24,
    "blockedBy": [
-    "T100"
+    "T100",
+    "T101"
    ],
    "when": [
     "notSummer"
@@ -1104,6 +1159,20 @@
    "skill": "jho-instagram"
   },
   {
+   "id": "T121pr",
+   "group": "Promotional Flyer and IG Square",
+   "title": "Print concert posters (color print poster from jho-concert-poster)",
+   "role": "posterPrint",
+   "anchor": "T",
+   "offset": -21,
+   "blockedBy": [
+    "T121"
+   ],
+   "when": [],
+   "notes": "Nov 29 2026 minutes: Wenqi will print the posters. Due about 3 weeks before the concert.",
+   "skill": "jho-concert-poster"
+  },
+  {
    "id": "T123",
    "group": "Promotional Flyer and IG Square",
    "title": "Email the B&W IG square to Melissa Zavala for the next JHBG Connections newsletter",
@@ -1313,10 +1382,22 @@
    "offset": 0,
    "blockedBy": [
     "T121",
-    "T088"
+    "T088",
+    "T140a"
    ],
    "when": [],
    "notes": "Summer outdoor: clip the QR code on music stands."
+  },
+  {
+   "id": "T140a",
+   "group": "Fundraising/Donations",
+   "title": "Plan door donations: QR printouts and donation signage for the door",
+   "role": "fundraising",
+   "anchor": "T",
+   "offset": -7,
+   "blockedBy": [],
+   "when": [],
+   "notes": "Extends T140 (the printouts). Nov 29 2026 minutes: no owner named yet."
   },
   {
    "id": "T150",

@@ -14,7 +14,7 @@ Files (all in this folder):
 |---|---|
 | `template.json` | Per-cycle task template: stable ids, group, `{placeholder}` titles, role, anchor + offset, `when` conditions, `blockedBy` edges, notes, skill hints |
 | `annual.json` | Annual / next-cycle items. Listed in the plan, NEVER created in the concert project |
-| `owners.json` | role -> person, NAMES ONLY (no emails). Every default is `default:true, pendingGroupDecision:true`. Optional gitignored `owners.local.json` `{ "Name": "email" }` is merged at runtime |
+| `owners.json` | role -> person, NAMES ONLY (no emails). Every default is `default:true, pendingGroupDecision:true`. Gitignored `owners.local.json` `{ "Name": "email" }` is read by `create-asana.mjs` at dry-run/`--create` time only; it never enters `cycle-plan.json` |
 | `safe.mjs` | Path confinement, symlink-safe writes, plan hash |
 | `propose-calendar.mjs` | Rehearsal-date proposal (pure functions + CLI) |
 | `plan.mjs` | Expands the template into `cycle-plan.json` + `cycle-plan.md`; writes the `cycle.json` skeleton |
@@ -66,10 +66,13 @@ cycle.json  ->  propose-calendar  ->  user corrections  ->  plan.mjs  ->  user r
    `--allow-unconfirmed`, which prints what is left; refused if `cycle.json` changed since the plan). It stores
    `confirmed.sha256` = sha256 of the plan without the `confirmed` field. Only the user decides this.
 6. `node .claude/skills/jho-concert-cycle/create-asana.mjs --plan <cycle-plan.json> --pat-file <path outside the repo>`
-   is the dry run (GET only). `--create` makes the project. It recomputes the hash (a plan edited after confirm is
-   refused; the first 8 hex chars are printed, `--confirm-sha <hex>` can pin them), refuses dependency-order violations
-   (recomputed, not trusted) unless `--allow-violations`, and refuses tasks with no resolvable assignee unless
-   `--allow-unassigned` (it lists them first).
+   is the dry run (GET only). `--pat-file` is a file outside the repo, mode 600, for example `~/.config/jho-asana/pat`.
+   `--create` makes the project. It recomputes the hash (a plan edited after confirm is refused; the first 8 hex chars
+   are printed, `--confirm-sha <hex>` can pin them), refuses dependency-order violations (recomputed, not trusted)
+   unless `--allow-violations`, and refuses tasks with no resolvable assignee unless `--allow-unassigned N`, where N
+   must be EXACTLY the number of unassigned tasks the dry run listed (any other N is refused; a task with no owner
+   name, such as T088v, counts). It also refuses name-only matches unless `--allow-name-match`. The dry run prints each
+   assignee as the Asana user it resolves to (display name and email) and labels name-only matches.
 
 `plan.mjs` also WRITES the computed `interestForm.sendIso` (default concert - 119 days) and `deadlineIso` (send + 7 days)
 and `variant` into `cycle.json` when empty, so `jho-interest-form` and this skill read the same values. Values already
@@ -90,17 +93,48 @@ symlink; the only directory it creates is `pr/<YYYYMMDD>_Concert` (a typo is an 
 - Never silently reorders dependencies: a blocker due after its task is flagged as a violation.
 - Never puts annual items in the concert project. Never uses custom fields (free plan, HTTP 402).
 - Never assigns tasks to the former personnel coordinator; there is no such owner. Nothing is signed or cc'd for them.
+- Victoria Yam is the strings coordinator only (`stringsPersonnel`, Nov 29 2026 minutes). She is not on the leadership committee: she may own strings-personnel tasks, never an LC signature or cc.
 
 ## 4. Owners (`owners.json`)
 
 role -> person, all defaults pending the leadership group decision (flagged `default`, `pendingGroupDecision`, and shown
 as "(default)" in the plan). Override per concert via `ownersOverride` in cycle.json.
 
-conductor/sender Alex Wen (Wenqi Li for July pops); assistantConductor, coordinator, programBook Wenqi Li; design, website,
-mailchimp, amplify, venue, payments, system Chad Tindel; social Alice Petre (email unknown, flagged); musicLibrarian Alex
-Wen (Alice Petre in summer); lc is the Leadership Committee (no single Asana user, so created unassigned); bowings
-(Susan) and copyEditor (Vivi) are external, created unassigned and tracked by the coordinator. `system` owns the
-"Draft doc ready" tasks: the draft is produced by the skill, that person triggers it.
+Source: the Nov 29 2026 leadership minutes ('Leadership Moving Forward'). Summary of the defaults:
+
+| Role | Default owner | Notes |
+|---|---|---|
+| conductor, sender | Alex Wen (Wenqi Li for July pops) | unchanged |
+| assistantConductor, coordinator | Wenqi Li | unchanged |
+| musicLibrarian | Wenqi Li (Alice Petre in summer) | was Alex Wen with Alice |
+| programBook | Libby (`alsoAssists` Vivi) | one Asana assignee |
+| programNotes | Melissa | creates program notes (T100, T101); T102 is the conductor sending them |
+| copyEditor | Vivi | external, unassigned |
+| venue | Wenqi Li (`alsoAssists` Alex Wen) | rehearsal and concert venue |
+| insuranceLiaison | Chad Tindel | certificate of insurance only: T084a, T084, A005 |
+| website | David de la Nuez | Website, Tech; also the Spanish translation note; Super Admin in the Cloudflare org |
+| stringsPersonnel | Victoria Yam | strings coordinator only; NOT on the leadership committee: no LC signature or cc |
+| windsPersonnel | Wenqi Li | brass and winds gaps (T044) and part assignments (T046) |
+| percussionKeysPersonnel | Alice Petre | percussion and keyboard gaps (T044b) |
+| posterPrint | Wenqi Li | prints the posters (T121pr) |
+| design | Chad Tindel | undecided: minutes ask "Posters David or Libby?" |
+| social | Alice Petre | undecided: minutes ask "Social Media David?" |
+| payments, mailchimp, amplify, system | Chad Tindel | unchanged (payments = Treasurer) |
+| jhbgLiaison | Chad Tindel | annual JHBG / representative re-connections |
+| fundraising, grantWriter, donorLiaison, volunteerCoordinator | none yet (`name: null`) | created UNASSIGNED and listed under "Needs an owner" in the plan |
+| lc | Leadership Committee | group role, created unassigned |
+| bowings | Susan | external, created unassigned |
+
+Every default is flagged `default` and `pendingGroupDecision`. A role with `name: null` makes its tasks UNASSIGNED
+(create-asana needs `--allow-unassigned N` with N equal to that count).
+
+**Emails and Asana matching.** The plan has no emails. create-asana matches each owner to a workspace user by the email
+in the gitignored `owners.local.json` (`{ "Name": "email" }`) when present, otherwise by exact name. Name-only matches
+are labelled in the dry run and refused by `--create` unless `--allow-name-match`. Names with no workspace match yet
+(as of Nov 29 2026: Libby, Melissa, David de la Nuez and Victoria Yam; their Asana accounts are unverified) show "owner name has no workspace match yet" in the dry run and are created UNASSIGNED. For each of
+them, add the Asana email to `owners.local.json`. Do not commit that file, and do not put emails in owners.json or
+cycle.json (cycle.json `ownersOverride` with an email is refused). `system` owns the "Draft doc ready" tasks: the draft
+is produced by the skill, that person triggers it.
 
 Email tasks come in pairs: "Draft doc ready" (system) then "{sender} fills in details and sends".
 

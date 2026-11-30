@@ -1,5 +1,5 @@
 {
-  "_comment": "role -> person (names only: no email addresses are committed; Asana users are matched by NAME at --create time; an optional gitignored owners.local.json {\"Name\": \"email\"} is merged at runtime). Every entry here is a DEFAULT pending the leadership group decision, so each is flagged default:true, pendingGroupDecision:true. Override per concert with cycle.json ownersOverride { role: 'Name' | {name,email,asana} }. summerName applies to the summer/pops variant. asana:false = not an Asana user (external): the task is created unassigned and listed under unassigned.",
+  "_comment": "role -> person (names only: no email addresses are committed; Asana users are matched by NAME at --create time; emails are read from the gitignored owners.local.json {\"Name\": \"email\"} by create-asana at --create/dry-run time only, never written to the plan). Every entry here is a DEFAULT pending the leadership group decision, so each is flagged default:true, pendingGroupDecision:true. Override per concert with cycle.json ownersOverride { role: 'Name' | {name,asana} } (no email: refused). summerName applies to the summer/pops variant. asana:false = not an Asana user (external): the task is created unassigned and listed under unassigned. name:null = no owner named yet: the task is created unassigned and listed under 'Needs an owner'. Roles updated from the Nov 29 2026 leadership minutes ('Leadership Moving Forward'); see reference/CYCLE_DATA_CONTRACT.md.",
   "asanaUsersKnown": [
     "Alex Wen",
     "Wenqi Li",
@@ -39,13 +39,15 @@
       "name": "Chad Tindel",
       "asana": true,
       "default": true,
-      "pendingGroupDecision": true
+      "pendingGroupDecision": true,
+      "note": "minutes ask: Posters David or Libby?, Social Media David? — undecided"
     },
     "website": {
-      "name": "Chad Tindel",
+      "name": "David de la Nuez",
       "asana": true,
       "default": true,
-      "pendingGroupDecision": true
+      "pendingGroupDecision": true,
+      "note": "Website, Tech (Nov 29 2026 minutes). Also the Spanish translation note. Also Super Admin in the Cloudflare org. Owns T122, T117, A010 and A011."
     },
     "mailchimp": {
       "name": "Chad Tindel",
@@ -61,16 +63,33 @@
       "note": "Standalone amplify email after the posts are live."
     },
     "venue": {
+      "name": "Wenqi Li",
+      "alsoAssists": "Alex Wen",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Rehearsal venue and concert venue (Nov 29 2026 minutes). Certificate-of-insurance tasks belong to insuranceLiaison, not venue."
+    },
+    "insuranceLiaison": {
       "name": "Chad Tindel",
       "asana": true,
       "default": true,
-      "pendingGroupDecision": true
+      "pendingGroupDecision": true,
+      "note": "JHBG liaison and treasurer (Nov 29 2026 minutes). Certificate-of-insurance tasks only: T084a, T084, A005."
+    },
+    "jhbgLiaison": {
+      "name": "Chad Tindel",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "JHBG liaison and treasurer (Nov 29 2026 minutes). Owns the annual JHBG / representative re-connections item (A015)."
     },
     "payments": {
       "name": "Chad Tindel",
       "asana": true,
       "default": true,
-      "pendingGroupDecision": true
+      "pendingGroupDecision": true,
+      "note": "Treasurer (Nov 29 2026 minutes)."
     },
     "system": {
       "name": "Chad Tindel",
@@ -84,21 +103,82 @@
       "asana": true,
       "default": true,
       "pendingGroupDecision": true,
-      "note": "Previously Liz Ionescu."
+      "note": "Previously Liz Ionescu. minutes ask: Posters David or Libby?, Social Media David? — undecided"
     },
     "musicLibrarian": {
-      "name": "Alex Wen",
+      "name": "Wenqi Li",
       "summerName": "Alice Petre",
-      "alsoAssists": "Alice Petre",
       "asana": true,
       "default": true,
-      "pendingGroupDecision": true
+      "pendingGroupDecision": true,
+      "note": "Acquire, scan, upload and share music (Nov 29 2026 minutes: Wenqi Li; was Alex Wen with Alice Petre). summerName is unchanged: the minutes do not cover the summer pops."
     },
     "programBook": {
+      "name": "Libby",
+      "alsoAssists": "Vivi",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Programs (Nov 29 2026 minutes). One Asana assignee (Libby); Vivi assists as copy editor (copyEditor role)."
+    },
+    "programNotes": {
+      "name": "Melissa",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Creates the program notes: the T100/T101 reminders to create program notes (Nov 29 2026 minutes). The conductor (T102) sends what Melissa wrote."
+    },
+    "stringsPersonnel": {
+      "name": "Victoria Yam",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Strings coordinator ONLY (Nov 29 2026 minutes). NOT on the leadership committee: no LC signature, no LC cc. May be assigned strings-personnel tasks; never in email signatures or cc lists."
+    },
+    "windsPersonnel": {
       "name": "Wenqi Li",
       "asana": true,
       "default": true,
-      "pendingGroupDecision": true
+      "pendingGroupDecision": true,
+      "note": "Brass and winds personnel: gaps (T044) and part assignments (T046)."
+    },
+    "percussionKeysPersonnel": {
+      "name": "Alice Petre",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Percussion and keyboard (harp/piano) personnel gaps (T044b)."
+    },
+    "posterPrint": {
+      "name": "Wenqi Li",
+      "asana": true,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "Wenqi will print the posters (Nov 29 2026 minutes). Task T121pr."
+    },
+    "fundraising": {
+      "name": null,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "No owner named in the minutes. Giving Tuesday campaign (A012), door donation planning (T140a)."
+    },
+    "grantWriter": {
+      "name": null,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "No owner named in the minutes. Grant writing (A013)."
+    },
+    "donorLiaison": {
+      "name": null,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "No owner named in the minutes. Donor list and thank-yous (A014)."
+    },
+    "volunteerCoordinator": {
+      "name": null,
+      "default": true,
+      "pendingGroupDecision": true,
+      "note": "No owner named in the minutes. Door volunteers (T088v) and set-up and tear-down crew (T088c)."
     },
     "lc": {
       "name": "Leadership Committee",

@@ -65,7 +65,7 @@ test('poster is blocked by venue contracted (via insurance), repertoire sign-off
 
 test('without soloists, soloist tasks vanish and the poster has no soloist blockers; plan is still valid', () => {
   for (const n of ['T051', 'T120', 'T041', 'T151']) assert.ok(!ids(noSolo).has(n), n);
-  assert.deepEqual(get(noSolo, 'T121').blockedBy.sort(), ['T014', 'T083', 'T085']);
+  assert.deepEqual([...get(noSolo, 'T121').blockedBy].sort(), ['T014', 'T083', 'T085']);
   assert.equal(noSolo.counts.violations, 0);
   assert.ok(noSolo.unknown.some((u) => /soloists/.test(u)), 'asks to confirm there are no guest artists');
 });
@@ -101,7 +101,7 @@ test('rehearsal-order family: one pair per non-dress rehearsal; draft Rk-7, send
   assert.equal(drafts.length, 7);
   for (const s of sends) assert.equal(weekdayName(s.due), 'Saturday');
   sends.forEach((s, i) => assert.equal(s.due, addDays(dec.calendar.filter((r) => r.kind !== 'dress')[i].iso, -3)));
-  assert.deepEqual(get(dec, 'T065[1]').blockedBy.sort(), ['T048', 'T060']);
+  assert.deepEqual([...get(dec, 'T065[1]').blockedBy].sort(), ['T048', 'T060']);
   assert.deepEqual(get(dec, 'T065[2]').blockedBy, ['T066[1]']);
   assert.ok(get(dec, 'T066[1]').blockedBy.includes('T064'));
   assert.match(get(dec, 'T066[4]').title, /sectionals rehearsal order/);
@@ -140,9 +140,46 @@ test('impossible anchors and cycle data are refused', () => {
   assert.throws(() => plan(noSec, { template: t }), /anchor Rs is not defined/);
 });
 
-test('no VY / Victoria as owner, assignee, title or note anywhere;', () => {
-  for (const p of [dec, noSolo, july]) assert.doesNotMatch(JSON.stringify(p), /\bVY\b|Victoria/i);
-  assert.doesNotMatch(readFileSync(new URL('./template.json', import.meta.url), 'utf8') + readFileSync(new URL('./owners.json', import.meta.url), 'utf8'), /\bVY\b|Victoria/i);
+test('Victoria Yam is the strings coordinator only: she owns strings-personnel tasks, never LC, signature or cc', () => {
+  // Nov 29 2026 minutes: she is NOT on the leadership committee.
+  const holders = Object.entries(owners.roles).filter(([, r]) => /Victoria/.test(JSON.stringify(r))).map(([k]) => k);
+  assert.deepEqual(holders, ['stringsPersonnel'], 'Victoria appears in owners.json only as stringsPersonnel');
+  assert.notEqual(owners.roles.lc.name, 'Victoria Yam');
+  const emailCfg = read('../jho-email-drafts/templates/_config.json');
+  assert.ok(!emailCfg.lcNames.some((n) => /Victoria|Yam|\bVY\b/.test(n)), 'no LC signature or cc for Victoria');
+  assert.doesNotMatch(JSON.stringify(emailCfg.ownerFallback), /Victoria|Yam|\bVY\b/);
+  for (const p of [dec, noSolo, july]) {
+    for (const t of p.tasks) if (/Victoria/.test(t.owner.name ?? '')) assert.equal(t.role, 'stringsPersonnel', t.key);
+    assert.doesNotMatch(JSON.stringify(p.owners.lc), /Victoria/);
+    assert.doesNotMatch(JSON.stringify(p), /\bVY\b/, 'no former-member initials anywhere');
+  }
+  assert.doesNotMatch(readFileSync(new URL('./template.json', import.meta.url), 'utf8') + readFileSync(new URL('./annual.json', import.meta.url), 'utf8'), /\bVY\b|Victoria/i);
+});
+
+test('Nov 29 2026 owner map: music, website, program book, venue, insurance and the personnel split', () => {
+  const o = (id) => get(dec, id).owner.name;
+  for (const id of ['T016', 'T017', 'T018', 'T019', 'T022']) assert.equal(o(id), 'Wenqi Li', `musicLibrarian ${id}`);
+  for (const id of ['T122', 'T117']) assert.equal(o(id), 'David de la Nuez', `website ${id}`);
+  const ann = (id) => dec.annual.find((x) => x.id === id);
+  assert.equal(ann('A010').owner, 'David de la Nuez');
+  assert.equal(ann('A011').owner, 'David de la Nuez');
+  for (const id of ['T103', 'T109', 'T128']) assert.equal(o(id), 'Libby', `programBook ${id}`);
+  assert.equal(o('T111'), 'Vivi', 'copy editor stays Vivi');
+  for (const id of ['T080', 'T082', 'T083', 'T085', 'T088', 'T080r']) assert.equal(o(id), 'Wenqi Li', `venue ${id}`);
+  assert.equal(o('T089'), 'Wenqi Li', 'overnight equipment follows venue');
+  for (const id of ['T084a', 'T084']) assert.equal(o(id), 'Chad Tindel', `insuranceLiaison ${id}`);
+  assert.equal(ann('A005').owner, 'Chad Tindel', 'annual certificate of insurance');
+  assert.equal(o('T043'), 'Victoria Yam', 'String gaps');
+  assert.equal(o('T044'), 'Wenqi Li', 'Brass/WW gaps');
+  assert.equal(o('T044b'), 'Alice Petre', 'percussion and keyboard gaps');
+  assert.equal(o('T046'), 'Wenqi Li', 'brass and wind parts');
+  assert.equal(o('T050'), 'Wenqi Li', 'ringer finalized stays coordinator');
+  assert.equal(o('T038'), 'Wenqi Li', 'other personnel stays coordinator');
+  assert.equal(o('T121'), 'Chad Tindel', 'design defaults unchanged');
+  assert.equal(o('T126'), 'Alice Petre', 'social defaults unchanged');
+  assert.equal(o('T160'), 'Chad Tindel', 'mailchimp unchanged');
+  assert.equal(o('T152'), 'Chad Tindel', 'payments unchanged');
+  assert.equal(o('T068'), 'Chad Tindel', 'system role (draft generation) unchanged');
 });
 
 test('coordinator defaults to Wenqi Li and every owners.json default is flagged pendingGroupDecision', () => {
@@ -162,14 +199,38 @@ test('ownersOverride wins and clears the default flag', () => {
   assert.equal(get(p, 'T080').owner.name, 'Alex Wen');
 });
 
-test('owners.json holds names only; emails come from an optional local map; external roles are unassignable', () => {
+test('the plan carries no contact data: no email anywhere, and a local email file cannot change the plan or its hash', () => {
   assert.doesNotMatch(readFileSync(new URL('./owners.json', import.meta.url), 'utf8'), /@/);
-  assert.ok(dec.ownersNeedingEmail.includes('Alice Petre'));
-  const withLocal = plan(cycle('2026-12-09'), { owners: { ...owners, localEmails: { 'Alice Petre': 'alice@example.com' } } });
-  assert.equal(get(withLocal, 'T126').owner.email, 'alice@example.com');
-  assert.equal(get(dec, 'T126').owner.email, null);
+  // Organisation addresses appear in task notes (for example personnel@), which is fine; OWNERS must carry no contact data.
+  for (const p of [dec, noSolo, july]) {
+    assert.doesNotMatch(JSON.stringify(p.owners), /@/, 'no owner in the plan has an email address');
+    for (const t of p.tasks) {
+      assert.doesNotMatch(JSON.stringify(t.owner), /@/, `${t.key} owner has an email address`);
+      assert.deepEqual(Object.keys(t.owner).filter((k) => /mail|phone|address/i.test(k)), [], t.key);
+    }
+  }
+  const same = plan(cycle('2026-12-09', { soloists: SOLO }));
+  const withLocal = plan(cycle('2026-12-09', { soloists: SOLO }), { owners: { ...owners, localEmails: { 'Alice Petre': 'alice@example.com' } } });
+  assert.equal(planHash(withLocal), planHash(same), 'emails are resolved at --create time, so the hash ignores them');
+  assert.equal(planHash(same), planHash(dec));
+  assert.equal(JSON.stringify(withLocal.owners), JSON.stringify(dec.owners));
   assert.ok(dec.unassigned.some((u) => u.key === 'T021'));
   assert.ok(dec.unassigned.some((u) => u.key === 'T014'));
+});
+
+test('cycle.json ownersOverride cannot carry an email (emails live in owners.local.json only)', () => {
+  assert.throws(() => plan(cycle('2026-12-09', { ownersOverride: { venue: { name: 'Wenqi Li', email: 'w@example.com' } } })), /has an email/);
+  assert.equal(get(plan(cycle('2026-12-09', { ownersOverride: { venue: { name: 'Wenqi Li', asana: true } } })), 'T080').owner.name, 'Wenqi Li');
+});
+
+test('loadLocalEmails: missing file is empty; non-email values are refused', async () => {
+  const { loadLocalEmails } = await import('./plan.mjs');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'loc-'));
+  assert.deepEqual(await loadLocalEmails(dir), {}, 'no file, no emails');
+  writeFileSync(path.join(dir, 'owners.local.json'), JSON.stringify({ 'Chad Tindel': 'chad@example.com' }));
+  assert.deepEqual(await loadLocalEmails(dir), { 'Chad Tindel': 'chad@example.com' });
+  writeFileSync(path.join(dir, 'owners.local.json'), JSON.stringify({ 'Chad Tindel': 'not an email' }));
+  await assert.rejects(() => loadLocalEmails(dir), /not an email address/);
 });
 
 test('Wenqi July pops: Wenqi conducts and sends; no dress, sectionals or program book; outdoor tasks appear', () => {
@@ -217,7 +278,7 @@ test('equipment-overnight task: venue-owned, due 3 weeks before dress, waits for
   const t = get(dec, 'T089');
   assert.ok(t, 'present for a concert with a dress rehearsal');
   assert.match(t.title, /leave equipment in place overnight and all day between the dress rehearsal and the performance/);
-  assert.equal(t.owner.name, 'Chad Tindel', 'venue role');
+  assert.equal(t.owner.name, 'Wenqi Li', 'venue role (Nov 29 2026 minutes)');
   assert.equal(t.due, addDays(dec.anchors.D, -21), 'default 21 days before dress');
   assert.ok(t.due < dec.anchors.D, 'answer is due before the dress rehearsal');
   assert.ok(t.blockedBy.includes('T083'), 'waits for the venue contract');
@@ -232,8 +293,8 @@ test('run-of-show draft (T068) waits for the equipment answer in standard varian
 
 test('Squarespace annual items: card update (one-time) precedes the annual bill; both owned by website; not in the concert project', () => {
   const a = (id) => dec.annual.find((x) => x.id === id);
-  assert.equal(a('A010').owner, 'Chad Tindel');
-  assert.equal(a('A011').owner, 'Chad Tindel');
+  assert.equal(a('A010').owner, 'David de la Nuez');
+  assert.equal(a('A011').owner, 'David de la Nuez');
   assert.deepEqual(a('A011').blockedBy, ['A010']);
   assert.match(a('A010').notes, /one-time/i, 'one-time recorded in notes: the schema has no flag');
   assert.match(a('A011').when, /annual/i);
@@ -257,12 +318,96 @@ test('annual dependencies reference real items and form no cycle', () => {
   for (const a of annual.tasks) visit(a.id);
 });
 
-test('task and annual counts after adding T089 (dress only) and A010/A011', () => {
-  assert.equal(template.tasks.length, 99);
-  assert.equal(annual.tasks.length, 15);
-  assert.equal(dec.counts.tasks, 108);
-  assert.equal(noSolo.counts.tasks, 104);
-  assert.equal(july.counts.tasks, 73);
+/**
+ * Independent oracle for the task count: a template task is in the plan when its `when` flags all hold for this concert;
+ * a perRehearsal family expands to one task per active rehearsal that is not in its skipKinds. Flags come from the
+ * fixture (soloists) and from the plan's own calendar and variant.
+ */
+function expectedTaskCount(p, { soloists }) {
+  const flags = { soloists, paidSoloists: soloists, summer: p.variant === 'summer', notSummer: p.variant !== 'summer',
+    sectionals: p.calendar.some((r) => r.kind === 'sectionals'), dress: p.calendar.some((r) => r.kind === 'dress'), venueNew: false };
+  return template.tasks.reduce((n, t) => {
+    if (!(t.when ?? []).every((f) => flags[f])) return n;
+    if (t.recurrence === 'perRehearsal') return n + p.calendar.filter((r) => !(t.skipKinds ?? []).includes(r.kind)).length;
+    return n + 1;
+  }, 0);
+}
+
+test('task counts match the template-driven oracle for each fixture (variant, soloists and dress rehearsal decide what is in)', () => {
+  assert.equal(dec.counts.tasks, expectedTaskCount(dec, { soloists: true }));
+  assert.equal(noSolo.counts.tasks, expectedTaskCount(noSolo, { soloists: false }));
+  assert.equal(july.counts.tasks, expectedTaskCount(july, { soloists: false }));
+  assert.ok(!ids(july).has('T089') && ids(dec).has('T089'), 'the dress-only task drops out of the summer pops');
+  assert.ok(!ids(noSolo).has('T051') && ids(dec).has('T051'), 'the soloist tasks drop out without soloists');
+});
+
+test('template and annual sizes after the Nov 29 2026 changes (guards against silent loss of items)', () => {
+  assert.equal(template.tasks.length, 105);
+  assert.equal(annual.tasks.length, 19);
+});
+
+test('Nov 29 2026 annual items: Giving Tuesday, grants, donor liaison (unassigned), JHBG re-connections (Chad); not created as tasks', () => {
+  const a = (id) => dec.annual.find((x) => x.id === id);
+  assert.match(a('A012').title, /^Giving Tuesday campaign \(graphics via jho-instagram make-giving, GoFundMe post, social posts, email\)$/);
+  assert.match(a('A012').when, /Dec 1/);
+  assert.equal(a('A012').owner, null, 'fundraising is unassigned');
+  assert.equal(a('A013').owner, null, 'grantWriter is unassigned');
+  assert.equal(a('A014').owner, null, 'donorLiaison is unassigned');
+  assert.equal(a('A015').owner, 'Chad Tindel', 'JHBG liaison');
+  assert.doesNotMatch(readFileSync(new URL('./annual.json', import.meta.url), 'utf8'), /\bVY\b|Victoria/i);
+  assert.ok(!dec.tasks.some((t) => /Giving Tuesday|Grant writing|Donor list|JHBG \/ representative/.test(t.title)));
+  assert.match(renderMarkdown(dec), /A012 .* \[fundraising\]/, 'annual unassigned items show their role');
+});
+
+test('per-concert additions: volunteers and crew block door logistics, door donations extend T140, reception follows first venue contact, posters printed 3 weeks out', () => {
+  const T = dec.anchors.T;
+  assert.ok(get(dec, 'T088').blockedBy.includes('T088v'), 'door volunteers block T088');
+  assert.equal(get(dec, 'T088v').due, addDays(T, -14));
+  assert.equal(get(dec, 'T088c').due, addDays(T, -14));
+  for (const k of ['T088v', 'T088c']) assert.deepEqual(get(dec, k).blockedBy, ['T085'], k);
+  assert.ok(get(dec, 'T140').blockedBy.includes('T140a'), 'T140 is linked to the donation plan');
+  assert.equal(get(dec, 'T140a').role, 'fundraising');
+  assert.equal(get(dec, 'T080r').due, get(dec, 'T080').due, 'same timing as the first venue contact');
+  assert.deepEqual(get(dec, 'T080r').blockedBy, ['T080']);
+  assert.equal(get(dec, 'T121pr').due, addDays(T, -21), 'print about 3 weeks before the concert');
+  assert.deepEqual(get(dec, 'T121pr').blockedBy, ['T121']);
+  assert.equal(get(dec, 'T121pr').owner.name, 'Wenqi Li');
+  assert.equal(get(dec, 'T121pr').skill, 'jho-concert-poster');
+});
+
+test('a null owner is unassigned, listed under Needs an owner, and never printed as the word null', () => {
+  assert.deepEqual(dec.needsOwner.map((t) => t.key).sort(), ['T088c', 'T088v', 'T140a']);
+  for (const k of ['T088c', 'T088v', 'T140a']) assert.ok(dec.unassigned.some((u) => u.key === k && u.reason === 'no owner named yet'), k);
+  assert.equal(dec.counts.needsOwner, 3);
+  assert.equal(dec.unassigned.filter((u) => u.owner).some((u) => u.key === 'T088v'), false, 'needs-owner items are not listed as external');
+  const md = renderMarkdown(dec);
+  assert.match(md, /## Needs an owner[\s\S]*T088v[\s\S]*## Unassigned \/ unknown owners/);
+  assert.match(md, /NEEDS AN OWNER \(role volunteerCoordinator\)/);
+  assert.doesNotMatch(md, /\bnull\b/);
+});
+
+test('personnel gap fills: T045 check-in waits for strings, winds and percussion/keys; T044b has the same date and blockers as T044', () => {
+  assert.deepEqual([...get(dec, 'T045').blockedBy].sort(), ['T043', 'T044', 'T044b']);
+  assert.equal(get(dec, 'T044b').due, get(dec, 'T044').due);
+  assert.deepEqual(get(dec, 'T044b').blockedBy, get(dec, 'T044').blockedBy);
+});
+
+test('program notes: the notes writer (Melissa) gates the conductor send: the send waits for the written-notes check, and the program-book owner is Libby with Vivi copy-editing', () => {
+  // Intent: the conductor cannot send notes that the programNotes writer has not finished. T101 is the completion check.
+  const writer = get(dec, 'T100');
+  const check = get(dec, 'T101');
+  const send = get(dec, 'T102');
+  assert.equal(writer.owner.name, 'Melissa');
+  assert.equal(check.owner.name, 'Melissa');
+  assert.match(writer.title, /^Write the .* program notes/, 'the writer writes the notes');
+  assert.match(check.title, /written/, 'the completion check is about the notes being written');
+  assert.equal(send.owner.name, 'Alex Wen', 'the conductor sends');
+  assert.ok(send.blockedBy.includes(check.key), 'the send is gated by the completion check');
+  const gates = ancestors(dec, 'T102').map((t) => t.key);
+  assert.ok(gates.includes('T100') && gates.includes('T101'), 'the writer work is an ancestor of the send');
+  assert.ok(check.due <= send.due, 'the completion check is due before the send');
+  assert.equal(get(dec, 'T109').owner.name, 'Libby');
+  assert.equal(owners.roles.programBook.alsoAssists, 'Vivi');
 });
 
 test('skeleton infers Wenqi for July and Alex otherwise, and marks them unconfirmed', () => {

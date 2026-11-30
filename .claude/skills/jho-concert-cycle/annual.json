@@ -29,7 +29,7 @@
   {
    "id": "A005",
    "title": "Certificate of insurance to TRCS (rehearsal space)",
-   "role": "venue",
+   "role": "insuranceLiaison",
    "when": "annual"
   },
   {
@@ -70,6 +70,34 @@
    "when": "annual; renewal date TBD (set from the Squarespace renewal notice)",
    "notes": "The Squarespace bill is annual. Set the due date from the renewal notice when it arrives. Blocked by A010 (updated billing details).",
    "blockedBy": ["A010"]
+  },
+  {
+   "id": "A012",
+   "title": "Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email)",
+   "role": "fundraising",
+   "when": "early Dec (Dec 1) each year",
+   "notes": "Replaces per-concert Giving Tuesday work for the cycle where it falls (Nov 29 2026 minutes: no owner named yet)."
+  },
+  {
+   "id": "A013",
+   "title": "Grant writing: identify and apply for grants",
+   "role": "grantWriter",
+   "when": "ongoing",
+   "notes": "Nov 29 2026 minutes: no owner named yet."
+  },
+  {
+   "id": "A014",
+   "title": "Donor list and donor liaison: maintain donor list, thank donors",
+   "role": "donorLiaison",
+   "when": "ongoing",
+   "notes": "Nov 29 2026 minutes: no owner named yet."
+  },
+  {
+   "id": "A015",
+   "title": "JHBG / representative re-connections",
+   "role": "jhbgLiaison",
+   "when": "ongoing",
+   "notes": "Owner Chad Tindel (JHBG liaison). No date in the minutes."
   },
   {
    "id": "N001",

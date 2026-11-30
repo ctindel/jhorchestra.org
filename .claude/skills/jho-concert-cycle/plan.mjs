@@ -22,10 +22,19 @@ const fail = (m) => { throw new PlanError(m); };
 const readJson = async (p) => JSON.parse(await readFile(p, 'utf8'));
 
 export const loadTemplate = () => readJson(path.join(HERE, 'template.json'));
-/** owners.json holds names only. An optional gitignored owners.local.json { "Name": "email" } is merged at runtime. */
+/** owners.json holds names only. Emails are never read here: the plan carries no contact data (see loadLocalEmails). */
 export async function loadOwners() {
-  const o = await readJson(path.join(HERE, 'owners.json'));
-  try { o.localEmails = await readJson(path.join(HERE, 'owners.local.json')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return readJson(path.join(HERE, 'owners.json'));
+}
+/**
+ * Gitignored owners.local.json { "Name": "email" }. Read by create-asana.mjs at --create/dry-run time ONLY, so emails
+ * never enter cycle-plan.json and the plan hash does not depend on them. A missing file means no local emails.
+ */
+export async function loadLocalEmails(dir = HERE) {
+  let o;
+  try { o = await readJson(path.join(dir, 'owners.local.json')); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) fail('owners.local.json must be an object { "Name": "email" }');
+  for (const [name, email] of Object.entries(o)) if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(email)) fail(`owners.local.json: the value for "${name}" is not an email address`);
   return o;
 }
 export const loadAnnual = () => readJson(path.join(HERE, 'annual.json'));
@@ -90,9 +99,9 @@ export function validateCycle(c) {
 // ---------- owners ----------
 export function resolveOwners(cycle, ownersCfg, summer) {
   const roles = ownersCfg.roles;
-  const emailByName = new Map([...Object.values(roles).filter((r) => r.name && r.email).map((r) => [r.name, r.email]), ...Object.entries(ownersCfg.localEmails ?? {})]);
   const out = {};
-  const mk = (role, name, extra) => ({ role, name, email: extra.email ?? emailByName.get(name) ?? null, asana: extra.asana ?? true,
+  // Owner objects carry names, flags and the source only. No email: it is resolved from owners.local.json at --create time.
+  const mk = (role, name, extra) => ({ role, name, asana: extra.asana ?? true,
     default: !!extra.default, pendingGroupDecision: !!extra.pendingGroupDecision, source: extra.source, note: extra.note ?? null });
   const resolve = (role, seen = []) => {
     if (out[role]) return out[role];
@@ -100,7 +109,8 @@ export function resolveOwners(cycle, ownersCfg, summer) {
     const ov = cycle.ownersOverride?.[role];
     if (ov) {
       const o = typeof ov === 'string' ? { name: ov } : ov;
-      return (out[role] = mk(role, o.name, { ...o, source: 'cycle.json ownersOverride', default: false, pendingGroupDecision: false }));
+      if (o.email !== undefined) fail(`cycle.json ownersOverride for "${role}" has an email: emails belong in the gitignored owners.local.json, not in cycle.json`);
+      return (out[role] = mk(role, o.name, { asana: o.asana, source: 'cycle.json ownersOverride', default: false, pendingGroupDecision: false }));
     }
     const unconf = (cycle._unconfirmed ?? []).some((x) => new RegExp(`\\b${role}\\b`, 'i').test(String(x)));
     const fromCycle = role === 'conductor' ? cycle.conductor?.name : role === 'sender' ? cycle.sender?.name : role === 'coordinator' ? cycle.coordinator : null;
@@ -159,7 +169,7 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
   const D = dressR?.iso;
   const baseVars = {
     cycle: mdy(T), T: mdy(T), season: cycle.season || seasonOf(T), conductor: conductorName, sender: ownerMap.sender.name,
-    coordinator: ownerMap.coordinator.name, venue: venueName, R1: mdy(R1), F: mdy(FD), Rs: secR ? mdy(secR.iso) : '', D: D ? mdy(D) : '',
+    coordinator: ownerMap.coordinator.name, programNotes: ownerMap.programNotes.name, venue: venueName, R1: mdy(R1), F: mdy(FD), Rs: secR ? mdy(secR.iso) : '', D: D ? mdy(D) : '',
     soloists: (cycle.soloists ?? []).map((s) => s.name).join(', '),
     dressClause: D ? ` and ${mdy(D)} dress-rehearsal order` : '',
     dressVenueClause: D ? ` (dress ${mdy(D)} and concert ${mdy(T)})` : '',
@@ -221,7 +231,7 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
     const fl = [];
     const t = {
       key: i.key, id: i.t.id, group: i.t.group, title: render(i.t.title, vars, i.t.id), role: i.t.role,
-      owner: { name: i.owner.name, email: i.owner.email, asana: i.owner.asana, default: i.owner.default, pendingGroupDecision: i.owner.pendingGroupDecision, source: i.owner.source },
+      owner: { name: i.owner.name, asana: i.owner.asana, default: i.owner.default, pendingGroupDecision: i.owner.pendingGroupDecision, source: i.owner.source },
       anchor: i.t.recurrence ? `Rk#${i.k}` : i.t.anchor, anchorDate: i.base, offset: i.t.offset, due: i.due,
       blockedBy: i.blockedBy, notes: i.t.notes || '', optional: !!i.t.optional, venueDependent: !!i.t.venueDependent, skill: i.t.skill ?? null,
       overdue: i.due < today, flags: fl,
@@ -239,8 +249,9 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
   const gi = new Map(template.groups.map((g, n) => [g, n]));
   tasks.sort((a, b) => gi.get(a.group) - gi.get(b.group) || a.due.localeCompare(b.due) || a.key.localeCompare(b.key));
 
-  const unassigned = tasks.filter((t) => !t.owner.asana).map((t) => ({ key: t.key, title: t.title, owner: t.owner.name, reason: 'not an Asana user (external or group role)' }));
-  const needConfirm = [...new Map(tasks.filter((t) => t.owner.asana && !t.owner.email).map((t) => [t.owner.name, t.owner.name])).keys()];
+  // A null owner (role with no name yet) is unassigned too: it is listed under "Needs an owner", not as an Asana-user problem.
+  const unassigned = tasks.filter((t) => !t.owner.name || !t.owner.asana).map((t) => ({ key: t.key, title: t.title, owner: t.owner.name, reason: t.owner.name ? 'not an Asana user (external or group role)' : 'no owner named yet' }));
+  const needsOwner = tasks.filter((t) => !t.owner.name).map((t) => ({ key: t.key, title: t.title, role: t.role }));
   const unknown = [];
   if (!cycle.venue?.name) unknown.push('venue name');
   if (cycle.venue && cycle.venue.parking == null) unknown.push('venue parking (explicit yes/no)');
@@ -256,9 +267,9 @@ export function buildPlan(cycle, { template, owners, annual, today = todayIso() 
     anchors, calendar: act.map((r) => ({ iso: r.iso, weekday: weekdayName(r.iso), kind: r.kind, note: r.note ?? '' })),
     skippedWeeks: cycle.rehearsals.filter((r) => r.skipped).map((r) => ({ iso: r.iso, note: r.note ?? '' })),
     flags, groups: groupsOut, tasks, violations,
-    counts: { tasks: tasks.length, overdue: tasks.filter((t) => t.overdue).length, violations: violations.length, unassigned: unassigned.length, edges: tasks.reduce((n, t) => n + t.blockedBy.length, 0) },
-    unassigned, ownersNeedingEmail: needConfirm, unknown, inferred, warnings, defaultsInUse,
-    owners: Object.fromEntries(Object.entries(ownerMap).map(([r, o]) => [r, { name: o.name, email: o.email, asana: o.asana, default: o.default, pendingGroupDecision: o.pendingGroupDecision, source: o.source }])),
+    counts: { tasks: tasks.length, overdue: tasks.filter((t) => t.overdue).length, violations: violations.length, unassigned: unassigned.length, needsOwner: needsOwner.length, edges: tasks.reduce((n, t) => n + t.blockedBy.length, 0) },
+    unassigned, needsOwner, unknown, inferred, warnings, defaultsInUse,
+    owners: Object.fromEntries(Object.entries(ownerMap).map(([r, o]) => [r, { name: o.name, asana: o.asana, default: o.default, pendingGroupDecision: o.pendingGroupDecision, source: o.source }])),
     annual: (annual?.tasks ?? []).map((a) => ({ id: a.id, title: render(a.title, baseVars, a.id), role: a.role, owner: ownerMap[a.role]?.name ?? null, when: a.when, notes: a.notes ?? '', blockedBy: a.blockedBy ?? [], belongsIn: `${baseVars.season} Programming` })),
   };
 }
@@ -275,13 +286,13 @@ export function ancestors(plan, key) {
 export function renderMarkdown(plan) {
   const L = [];
   const c = plan.cycle;
-  const owner = (t) => `${t.owner.name}${t.owner.default ? ' (default)' : ''}${t.owner.asana ? '' : ' [not in Asana]'}`;
+  const owner = (t) => (t.owner.name ? `${t.owner.name}${t.owner.default ? ' (default)' : ''}${t.owner.asana ? '' : ' [not in Asana]'}` : `NEEDS AN OWNER (role ${t.role})`);
   L.push(`# JHO ${plan.generatedFor.replaceAll('-', '.')} Concert: cycle plan (DRAFT, nothing created in Asana)`, '',
     `Generated against today = ${plan.today}. Status: ${plan.confirmed ? `CONFIRMED by user ${plan.confirmed.at}` : 'NOT CONFIRMED: review, correct, then re-run with --confirm'}`, '',
     '## Summary', '',
     `- Concert: ${c.dayname} ${plan.generatedFor}${c.time ? ` ${c.time}` : ''}, season ${plan.season}, variant ${plan.variant}`,
     `- Conductor ${c.conductor}; emails sent by ${c.sender}; coordinator ${c.coordinator}; venue ${c.venue?.name ?? 'UNKNOWN'}; soloists ${c.soloists.length ? c.soloists.map((s) => s.name).join(', ') : 'none'}`,
-    `- ${plan.counts.tasks} tasks in ${plan.groups.length} groups, ${plan.counts.edges} dependency edges; ${plan.counts.overdue} OVERDUE, ${plan.counts.violations} dependency-order violations, ${plan.counts.unassigned} unassignable`,
+    `- ${plan.counts.tasks} tasks in ${plan.groups.length} groups, ${plan.counts.edges} dependency edges; ${plan.counts.overdue} OVERDUE, ${plan.counts.violations} dependency-order violations, ${plan.counts.unassigned} unassignable (${plan.counts.needsOwner} need an owner)`,
     `- Groups: ${plan.groups.map((g) => `${g.name} (${g.count})`).join('; ')}`, '');
   if (plan.inferred.length) L.push('### Inferred (confirm)', ...plan.inferred.map((x) => `- ${x}`), '');
   if (plan.unknown.length) L.push('### Unknown / still to ask', ...plan.unknown.map((x) => `- ${x}`), '');
@@ -291,11 +302,14 @@ export function renderMarkdown(plan) {
   if (plan.skippedWeeks.length) L.push('', `Skipped weeks: ${plan.skippedWeeks.map((s) => `${s.iso} (${s.note})`).join('; ')}`);
   L.push('', 'Holiday rules: ' + HOLIDAY_RULES.slice(0, 3).join('; ') + '; other federal holidays are flagged only.', '');
   L.push('## Owner defaults (pending group decision)', '', '| Role | Person | Source |', '|---|---|---|');
-  for (const [r, o] of Object.entries(plan.owners)) if (plan.tasks.some((t) => t.role === r)) L.push(`| ${r} | ${o.name}${o.email ? ` <email on file>` : ''} | ${o.source}${o.default ? ' (default: pendingGroupDecision)' : ''} |`);
+  for (const [r, o] of Object.entries(plan.owners)) if (plan.tasks.some((t) => t.role === r)) L.push(`| ${r} | ${o.name ?? '(none: needs an owner)'} | ${o.source}${o.default ? ' (default: pendingGroupDecision)' : ''} |`);
   L.push('');
-  L.push('Assignees are matched to Asana users by name at --create time (owners.local.json can add emails).', '');
+  L.push('Assignees are matched to Asana users at --create time: by the email in the gitignored owners.local.json when present, otherwise by exact name (create-asana refuses name-only matches unless --allow-name-match). This plan carries no emails.', '');
+  L.push('## Needs an owner', '', 'Created UNASSIGNED in Asana until a name is set (owners.json role, or cycle.json ownersOverride).', '');
+  L.push(...(plan.needsOwner.length ? plan.needsOwner.map((u) => `- ${u.key} ${u.title} (role ${u.role})`) : ['- none']), '');
   L.push('## Unassigned / unknown owners', '');
-  L.push(...(plan.unassigned.length ? plan.unassigned.map((u) => `- ${u.key} ${u.title} (${u.owner}: ${u.reason})`) : ['- none']), '');
+  const external = plan.unassigned.filter((u) => u.owner);
+  L.push(...(external.length ? external.map((u) => `- ${u.key} ${u.title} (${u.owner}: ${u.reason})`) : ['- none']), '');
   L.push('## Poster gate and publicity chain', '');
   const poster = plan.tasks.find((t) => t.id === 'T121');
   if (poster) {

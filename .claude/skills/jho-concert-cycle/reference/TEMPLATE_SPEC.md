@@ -1,7 +1,7 @@
 # JHO concert-cycle template spec (derived from Asana: Dec 10 2025, Mar 18 2026, May 20 2026, Jul 6 2025 + General + 2026-27 Programming)
 
 Notation: T = concert date; D = dress rehearsal date (= T-1 for Wednesday concerts); R1 = first rehearsal; Rk = k-th rehearsal; Rs = sectionals rehearsal; F = interest-form deadline; T+n / T-n in days. Source offsets are Asana due_on minus concert date. "Evidence" cites project (Dec/Mar/May/Jul25) and task name.
-Roles: AD = Alex Wen (artistic director, conductor Dec/Mar/May); WL = Wenqi Li (asst conductor; conductor for July pops; owns program book, QNS calendar, ads); VY = Victoria Yam (personnel/rehearsal coordinator); COORD = configurable role (single config key `coordinator`, default Wenqi Li; USER DECISION: all former-VY non-email tasks go to Wenqi for now, likely to change) ;
+Roles: [Nov 29 2026: the current owner map is owners.json; this legend is the pre-Nov 29 spec.] AD = Alex Wen (artistic director, conductor Dec/Mar/May); WL = Wenqi Li (asst conductor; conductor for July pops; owns program book, QNS calendar, ads); VY = Victoria Yam (personnel/rehearsal coordinator); COORD = configurable role (single config key `coordinator`, default Wenqi Li; USER DECISION: all former-VY non-email tasks go to Wenqi for now, likely to change) ;
 SYSTEM = the draft-generation skill (Word-doc skeleton per email), triggered by CT or on schedule;
 CT = Chad Tindel (<email>; venue contract, design/web, payments, W-9, QR codes); SM = social-media owner (Liz Ionescu "LIS" in Jul25 and Dec; Alice Petre "AP" in Mar and May, so Alice Petre is CURRENT; AP also helps acquire/upload sheet music); LC = leadership committee (<email> alias created 8/7/2025); Susan = bowings (paid; strings); Tish, Fred = paid personnel (Fred = principal timpanist/percussionist per Jul25 "Send Fred percussion instruments list"); Vivi = copy editor; Omar = TRCS rehearsal-space contact; JHBG = Jackson Heights Beautification Group (fiscal/presenting org; processes payments; newsletter contact Melissa Zavala).
 
@@ -107,10 +107,11 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | T040 | {coordinator} creates Google Group (email listserv) for {cycle} roster | COORD | F+3 | Dec F+1; May F+5; Mar late; Jul25 "Gaggle" typo |
 | T041 | cond: Add soloist / guest artist to roster | COORD | T-14 | Mar "Add Esther and Barbara to the 3/18 roster" |
 | T042 | cond: Secure concertmaster (CM) or CM sub; check contacts | COORD | R1-33 | Dec "VY check in w/Ali Kang on filling in as CM" / "Check w/contacts for CM sub" |
-| T043 | {coordinator} follows up to fill String personnel gaps | COORD | R1-25 | May 3/6; Dec 9/11; Mar 1/3 |
-| T044 | WL follows up to fill Brass/WW gaps | WL | R1-25 | May 3/13 |
+| T043 | Follow up to fill String personnel gaps | VY (stringsPersonnel, Nov 29 2026: Victoria Yam, strings coordinator only; was COORD) | R1-25 | May 3/6; Dec 9/11; Mar 1/3 |
+| T044 | WL follows up to fill Brass/WW gaps | WL (windsPersonnel, Nov 29 2026) | R1-25 | May 3/13 |
+| T044b | Fill percussion and keyboard (harp/piano) personnel gaps | Alice Petre (percussionKeysPersonnel, Nov 29 2026; new task, same timing and blockers as T044) | R1-25 | new |
 | T045 | {coordinator}/WL/{conductor} check-in on personnel gaps | COORD | R1-14 | Dec 9/21; Mar 1/13; May 3/23 |
-| T046 | {conductor}/WL finalize brass & wind part assignments and send {coordinator} | WL (Alex Dec/May) | R1-17 | Dec 9/23; Mar 1/11; May 3/22; Jul25 6/16 |
+| T046 | {conductor}/WL finalize brass & wind part assignments and send {coordinator} | WL (windsPersonnel, Nov 29 2026; Alex Dec/May) | R1-17 | Dec 9/23; Mar 1/11; May 3/22; Jul25 6/16 |
 | T047 | Skill-generated draft doc for part-assignments email (final roster, Drive link with bowings, venue address) is ready | SYSTEM (CT trigger) | R1-15 | Dec 9/19; Mar 1/3; May 3/4; Jul25 6/4 |
 | T048 | {conductor} fills in details and sends welcome-back / part assignments email | AD | R1-14 | Dec 9/23; Mar 1/14; May 3/24; Jul25 6/17. NOTE Dec has two duplicates (one by VY draft, plus two Alex tasks in Repertoire + Personnel) merged here |
 | T049 | Final call for volunteer personnel (fill gaps) | COORD | R1-7 | Dec 10/3; Jul25 6/13; May 4/10 / Mar 3/11 late |
@@ -135,23 +136,26 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 ### 2.4 Venue
 | ID | Title | Owner | Due | Notes |
 |---|---|---|---|---|
-| T080 | CT emails {venue_contact} at {venue} to start contract for {D} dress & {T} concert | CT | T-105 | Dec Cindy at Lexington T-146; Mar Our Lady Queen of Martyrs (Forest Hills) T-96; May Trinity Lutheran Astoria T-103 |
+| T080r | Confirm with {venue} whether a reception follows the concert (if any) | WL (venue, Nov 29 2026) | FS-21 (same as T080) | new (Nov 29 2026) |
+| T080 | WL (venue, Nov 29 2026) emails {venue_contact} at {venue} to start contract for {D} dress & {T} concert | CT | T-105 | Dec Cindy at Lexington T-146; Mar Our Lady Queen of Martyrs (Forest Hills) T-96; May Trinity Lutheran Astoria T-103 |
 | T081 | cond (new venue): {conductor} tours {venue} to assess space & operational needs | AD | T-100 | Mar 12/16 |
 | T082 | Confirm {cycle} performance-venue plan (needed to finalize repertoire; plan A/B/C) | CT / LC | T-132 | Dec 7/31 |
-| T083 | Secure / contract dress + concert venue | CT | T-60 | Dec T-54 ("ideally before 8/5 LC call" text is stale); Mar T-44; May T-75 |
-| T084 | cond: Send Certificate of Insurance to venue | CT | T-60 | General Tasks "Send Certificate of Insurance to TRCS" |
-| T085 | GAP: Record venue address, parking, accessibility, load-in in concert data (feeds poster, social, program, emails) | CT | T-61 | not in history; skills require verified address/parking |
+| T083 | Secure / contract dress + concert venue | WL (venue, Nov 29 2026) | T-60 | Dec T-54 ("ideally before 8/5 LC call" text is stale); Mar T-44; May T-75 |
+| T084 | cond: Send Certificate of Insurance to venue | CT (insuranceLiaison, Nov 29 2026) | T-60 | General Tasks "Send Certificate of Insurance to TRCS" |
+| T085 | GAP: Record venue address, parking, accessibility, load-in in concert data (feeds poster, social, program, emails); Nov 29 2026 adds parking access, time in/out, storage and tear-down times to these notes | WL (venue) | T-61 | not in history; skills require verified address/parking |
 | T086 | Notify Omar (TRCS) about releasing {D} dress & {T} concert dates | COORD | T-21 | Dec T-26; Mar T-19; May T-21 |
 | T087 | cond (outdoor): Tour backup indoor space; weather call with JHBG/Javier | COORD/LC/JHBG | T-10 / T-1 | Jul25 Mazda dealership tour, "Check w/JHBG & Javier if JHO moves indoors" |
-| T088 | GAP: Day-of venue logistics (stands/chairs, ushers, load-in/out, stage layout) | CT/LC | T-3 | not in history |
+| T088 | GAP: Day-of venue logistics (stands/chairs, ushers, load-in/out, stage layout) | CT/LC | T-3 | not in history. Nov 29 2026: blocked by T088v |
+| T088v | Recruit and confirm door volunteers (ushers/greeters, door donations table) | volunteerCoordinator (no owner yet) | T-14 | new (Nov 29 2026) |
+| T088c | Arrange set-up and tear-down crew for the concert (and dress, when there is one) | volunteerCoordinator (no owner yet) | T-14 | new (Nov 29 2026) |
 | T089 | Confirm with the venue whether we can leave equipment in place overnight and all day between the dress rehearsal and the performance (storage, security/access, any fee) | CT (venue role) | D-21 (dress only) | GAP: proposed addition. Dress-only: summer pops has no dress, so skipped there (no load-in variant). Feeds the run-of-show draft T068 |
 
 ### 2.5 Program Book (owner WL in all 3; none in July)
 | ID | Title | Owner | Due | Notes |
 |---|---|---|---|---|
-| T100 | Ask {conductor} to create/source program notes by Sun T-24 | WL | T-47 | Dec T-54; Mar T-47; May T-45 |
-| T101 | Remind {conductor} to create/collect program notes | WL | T-33 | Dec T-45; Mar T-33; May T-31 |
-| T102 | {conductor} sends program notes to WL (Sun) | AD | T-24 | Mar 2/22; May 4/26; Dec name says 11/2 (T-38) but due 11/9 (T-31): mismatch |
+| T100 | Write the {cycle} program notes (get input from {conductor}) by Sunday {PN} | Melissa (programNotes, Nov 29 2026) | T-47 | Dec T-54; Mar T-47; May T-45 |
+| T101 | Check the program notes are written; remind {conductor} to send them by Sunday {PN} (completion check; gates T102) | Melissa (programNotes, Nov 29 2026) | T-33 | Dec T-45; Mar T-33; May T-31 |
+| T102 | {conductor} sends the program notes Melissa wrote to the program-book owner (Sun); blocked by T100 and T101 | AD | T-24 | Mar 2/22; May 4/26; Dec name says 11/2 (T-38) but due 11/9 (T-31): mismatch |
 | T103 | Solicit local JH/Queens businesses & JHO musicians for ad sponsorship (ad-sale template in GDrive) | WL | T-42 | Dec T-38; Mar T-40; May T-45 |
 | T104 | Follow up with ad prospects (check payments with CT) | WL | T-28 | -28/-26/-31 |
 | T105 | Final call to ad prospects | WL | T-21 | -21/-19/-24 |
@@ -166,14 +170,15 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | T114 | WL sends Triboro Printing (Astoria) final program (150 copies) for pickup Mon T-2 | WL | T-5 | all three |
 | T115 | WL picks up booklets from Triboro Printing | WL | T-2 | |
 | T116 | WL brings program books to {D} dress rehearsal | WL | T-1 | |
-| T117 | GAP: Post web PDF of program on website after concert | CT | T+3 | proposed (skill produces it) |
+| T117 | GAP: Post web PDF of program on website after concert | David de la Nuez (website, Nov 29 2026) | T+3 | proposed (skill produces it) |
 
 ### 2.6 Promotional Flyer and IG Square (group name in Asana)
 | ID | Title | Owner | Due | Notes |
 |---|---|---|---|---|
 | T120 | Collect soloist/composer headshot + bio (if any) | WL (COORD in Mar) | T-60 | Dec T-68; Mar T-24 (late); May T-54 |
-| T121 | Design flyer/poster + IG square (color / B&W for both) incl. location (skills jho-concert-poster, jho-instagram) | CT | T-50 | Dec T-61; Mar T-23 (venue late); May T-47 |
-| T122 | Post graphic on JHO website w/ concert location (skill jho-squarespace-concert) | CT | T-50 | Dec "Post graphic on JHO website"; Jul25 "Post on JHO website" |
+| T121 | Design flyer/poster + IG square (color / B&W for both) incl. location (skills jho-concert-poster, jho-instagram) | CT (design; undecided: "Posters David or Libby?") | T-50 | Dec T-61; Mar T-23 (venue late); May T-47 |
+| T121pr | Print concert posters (color print poster from jho-concert-poster) | Wenqi Li (posterPrint, Nov 29 2026) | T-21 | new |
+| T122 | Post graphic on JHO website w/ concert location (skill jho-squarespace-concert) | David de la Nuez (website, Nov 29 2026; was CT) | T-50 | Dec "Post graphic on JHO website"; Jul25 "Post on JHO website" |
 | T123 | Email B&W IG square to Melissa Zavala for next JHBG Connections newsletter | CT | T-49 | all 4 (note: newsletter deadline unknown) |
 | T124 | GAP: Send final poster/graphics (PNG/PDF) to everyone who needs them: JHBG, venue, soloist/composer, SM, {conductor}, TRCS | CT | T-49 | not in history |
 | T126 | Create social posts on all channels (FB, IG, X) and post first announcement (skill jho-social-posts; draft only, human posts) | SM | T-47 | Dec Liz T-44; Mar Alice T-21; May Alice T-47. NOTE Dec/Jul25 also have CT task "Update graphic w/ location & post on Facebook, Twitter/X, IG" = duplicate; merged |
@@ -189,6 +194,7 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 ### 2.7 Fundraising/Donations
 | ID | Title | Owner | Due | Notes |
 |---|---|---|---|---|
+| T140a | Plan door donations: QR printouts and donation signage for the door (extends T140) | fundraising (no owner yet) | T-7 | new (Nov 29 2026) |
 | T140 | Bring JHO QR-code printouts for door-usher donation check-in (Jul: clip QR on music stands) | CT (WL in Mar) | T+0 | Dec "Donation Codes" group; Mar/May "Fundraising/Donations" |
 
 ### 2.8 Legal, Payments & Reimbursements (Dec has Legal and Payments split; Mar/May merged: use merged)
@@ -208,12 +214,16 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 | A002 | Revise/sign AD contract (LC edits, CT sends PDF, deadline to sign) | LC/CT/AD | Jul 17 -> Oct 5 | Dec only (Legal) |
 | A003 | Confirm TRCS rehearsal permits for season (was {coordinator} texting Omar; repeated 8/4, 8/13, 8/21, 10/16) | COORD | Aug (fall) / Jun-Jul (next season) | Dec; Mar 7/7; May 6/4 |
 | A004 | Confirm TRCS permits for summer rehearsals (6/23, 6/30) | COORD | T_summer_R1-55, -48, -40 | Mar project (4/29, 5/6, 5/14) |
-| A005 | Certificate of insurance to TRCS | CT | annual | General (done) |
+| A005 | Certificate of insurance to TRCS | CT (insuranceLiaison, Nov 29 2026) | annual | General (done) |
 | A006 | Plan season repertoire (anchor pieces, Dec program by end of May); LC sign-off | AD/WL/LC | Apr-May | May project; "2026-2027 Programming" project |
 | A007 | Fundraising (Samuels Foundation; Fundraiser at the Q) | CT | n/a | General |
 | A008 | Venue search (Louis Armstrong MS, Renaissance Charter) | | n/a | General |
-| A010 | Get the replacement debit card (card on file has expired) and update the Squarespace billing details | CT (website role) | now, one-time (first year) | Proposed addition (user request). One-time: no one-time flag in annual.json, so noted in notes. Must precede A011 |
-| A011 | Pay the annual Squarespace bill | CT (website role) | annual; renewal date TBD from the renewal notice | Proposed addition (user request). Blocked by A010 |
+| A010 | Get the replacement debit card (card on file has expired) and update the Squarespace billing details | David de la Nuez (website role, Nov 29 2026) | now, one-time (first year) | Proposed addition (user request). One-time: no one-time flag in annual.json, so noted in notes. Must precede A011 |
+| A011 | Pay the annual Squarespace bill | David de la Nuez (website role, Nov 29 2026) | annual; renewal date TBD from the renewal notice | Proposed addition (user request). Blocked by A010 |
+| A012 | Giving Tuesday campaign (graphics via jho-instagram make-giving, GoFundMe post, social posts, email) | fundraising (no owner yet) | early Dec (Dec 1) each year | new (Nov 29 2026) |
+| A013 | Grant writing: identify and apply for grants | grantWriter (no owner yet) | ongoing | new (Nov 29 2026) |
+| A014 | Donor list and donor liaison: maintain donor list, thank donors | donorLiaison (no owner yet) | ongoing | new (Nov 29 2026) |
+| A015 | JHBG / representative re-connections | Chad Tindel (jhbgLiaison) | ongoing | new (Nov 29 2026) |
 
 ### 2.10 Typos / stale text found (normalize in template)
 - Dec "Final promotions on socials about 7/6 concert" -> {T}. Dec Promo also copies "7/6".
@@ -233,14 +243,16 @@ Conventions: {T}=concert_date, {cycle}=short label e.g. "12/10", {conductor}, {r
 Format: task blocked-by predecessor(s). [k] families: T065[k] blocked-by T066[k-1].
 
 Cycle/timeline: T002<-T001
-Repertoire: T011<-T010,T082 | T012<-T011 | T013<-T012 | T014<-T012,T013(cond) | T016<-T014 | T017<-T016 | T018<-T017 | T019<-T018 | T020<-T018 | T021<-T020 | T022<-T021 | T023<-T018 | T024<-T023
-Personnel: T030<-T014 | T031<-T030 | T032<-T030 | T033<-T032 | T034<-T033 | T035<-T014,T034 | T036<-T034 | T037<-T035 | T038<-T036 | T039<-T037,T038 | T040<-T039 | T041<-T039(cond) | T042<-T039(cond) | T043<-T039 | T044<-T039 | T045<-T043,T044 | T046<-T045 | T047<-T046 | T048<-T047,T022,T019,T085 | T049<-T045 | T050<-T045
-Rehearsal orders: T060<-T001 | T061<-T060,T086? (no: T061<-T060) | T062<-T061 | T063<-T060 | T064<-T063 | T065[1]<-T060,T048 | T065[k]<-T066[k-1] | T066[k]<-T065[k] | T066[1]<-T064 | T067<-T060 | T068<-T083,T060,T089(dress) | T069<-T068,T085 | T070<-T087(cond) | T071<-T069
-Venue: T081<-T080 | T082<-T080 | T083<-T082,T081(cond) | T084<-T083 | T085<-T083 | T086<-T083 | T087<-T083(cond) | T088<-T083 | T089<-T083 (dress only)
-Program book: T100<-T014 | T101<-T100 | T102<-T100 | T103<-T014 | T104<-T103 | T105<-T104 | T106<-T105 | T107<-T014 | T108<-T102 | T109<-T102,T106,T107,T108 | T110<-T109 | T111<-T109 | T112<-T110,T111 | T113<-T112 | T114<-T113 | T115<-T114 | T116<-T115 | T117<-T112
-Promo: T120<-T014 | T121<-T120,T083,T085 | T122<-T121 | T123<-T121 | T124<-T121 | T126<-T121,T120 | T127<-T126 | T128<-T121,T085 | T129<-T126 | T130<-T129 | T131<-T130 | T132<-T131 | T133<-T132 | T134<-T131,T127
-Fundraising: T140<-T121,T088
-Payments: T150<-T050,T035 | T151<-T120,T041(cond) | T152<-T150,T151(cond),T071 | T153<-T152 | T154<-T018(cond) | T155<-T152
+Repertoire: T010 | T011<-T010,T082 | T012<-T011 | T014<-T012 | T016<-T014 | T017<-T016 | T018<-T017 | T019<-T018 | T020<-T018 | T021<-T020 | T022<-T021 | T023<-T018 | T024<-T023
+Personnel: T030<-T012 | T031<-T030 | T032<-T030 | T034<-T032,T014 | T035<-T014 | T036<-T034 | T037<-T035 | T038<-T036 | T039<-T037,T038 | T040<-T039 | T051<-T014 [when soloists] | T041<-T039,T051 [when soloists] | T042<-T039 | T043<-T039 | T044<-T039 | T044b<-T039 | T045<-T043,T044,T044b | T046<-T045 | T047<-T046 | T048<-T047,T022,T019,T082 | T049<-T045 | T050<-T045
+Rehearsal orders: T060 | T061<-T060 [when sectionals] | T062<-T061 [when sectionals] | T063<-T060 | T064<-T063 | T065<-T066[k-1] | T066<-T065[k] | T067<-T060 [when sectionals] | T068<-T083,T060,T089 | T069<-T068,T085,T126p | T070<-T087 [when summer]
+Venue: T080 | T080r<-T080 | T081<-T080 [when venueNew] | T082<-T080 | T084a<-T082 | T084<-T084a | T083<-T082,T081,T084 | T085<-T083 | T086<-T083 [when notSummer] | T087<-T083 [when summer] | T088<-T083,T088v | T088v<-T085 | T088c<-T085 | T089<-T083 [when dress]
+Program book: T100<-T014 [when notSummer] | T101<-T100 [when notSummer] | T102<-T100,T101 [when notSummer] | T103<-T014 [when notSummer] | T104<-T103 [when notSummer] | T105<-T104 [when notSummer] | T106<-T105 [when notSummer] | T108<-T102 [when notSummer] | T109<-T102,T106,T108,T120 [when notSummer] | T110<-T109 [when notSummer] | T111<-T109 [when notSummer] | T112<-T110,T111 [when notSummer] | T113<-T112 [when notSummer] | T113w<-T112 [when notSummer] | T114<-T113 [when notSummer] | T115<-T114 [when notSummer] | T116<-T115 [when notSummer]
+Promo: T120<-T051 [when soloists] | T121<-T083,T014,T051,T120,T085 | T121i<-T121 | T121pr<-T121 | T123<-T121i | T124<-T121,T121i | T126<-T121,T121i | T126p<-T126 | T127<-T126p | T128<-T121,T085 | T129<-T126p | T130<-T129 | T131<-T130 | T132<-T131 | T133<-T132
+Fundraising: T140<-T121,T088,T140a | T140a
+Payments: T150<-T050,T035 | T151<-T051 [when paidSoloists] | T152<-T150,T151,T071 | T153<-T152 | T154<-T018
+Website & Mailchimp: T122<-T121,T085 | T160<-T121 | T161<-T160 | T162<-T161
+Post-concert: T071<-T069 | T117<-T113w,T122 [when notSummer]
 Cross-cycle: next cycle's T001 <- this cycle's T133? (no) ; next-cycle T030 <- next T014 (already). A006 (season plan) -> next-season T011.
 
 ---
