@@ -2,11 +2,12 @@
 /**
  * jho-instagram — GoFundMe campaign cover and link-preview image for "Support the Jackson Heights Orchestra 2026–2027 season".
  *
- *   JHO_GoFundMe_Cover_1280x720   16:9 cover (GoFundMe's recommended landscape size)
+ *   JHO_GoFundMe_Cover_1280x720   16:9 landscape, used for the cover
  *   JHO_GoFundMe_Share_1200x630   link preview / social card
  *
  * CLI:  node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>]
- *   --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored). It must resolve to a folder inside <repo>/pr/.
+ *   Only --out is accepted. --out defaults to <repo>/pr/20261201_GivingTuesday (gitignored) and must resolve to a
+ *   folder inside <repo>/pr/.
  *
  * Look: the Giving Tuesday paper variant (make-giving.mjs), using the same Wordmark, MosaicRule, fonts and colours.
  * Layout: a full-bleed band of the approved ensemble photo (design-system/assets/photos/orchestra.jpg), unstyled,
@@ -17,18 +18,22 @@
  * Copy is fixed in this file, from design-system/CLAUDE.md and the campaign brief. No statistic, progress figure,
  * or claim is made. No QR code and no URL: the image lives on the GoFundMe page.
  *
- * Key content sits inside the central 85% of each frame, because GoFundMe crops differently on mobile and desktop
- * and in link previews. The photo band is full bleed; only type and the rules are held to the 85% zone.
+ * Key content stays inside the central 85% of each frame, so it survives cropping on mobile, on desktop and in link
+ * previews. The photo band is full bleed. Only text and rules are held to the 85% zone.
+ *
+ * Writes go to a temp folder inside the output folder. Files move into place only after every render and check has
+ * passed. A failed run deletes its temp folder and leaves any earlier output untouched. A symlink at an output path
+ * is refused.
  *
  * Built on make-instagram.mjs (artboard, page, css, wordmark, mosaic, overflowProblems) and jho-render (renderPage).
  */
-import { mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
 import { esc } from '../jho-concert-poster/make-poster.mjs';
 import {
-  artboard, css, isInside, mosaic, NS, overflowProblems, page, parseArgs, resolveOutDir,
+  artboard, css, isInside, mosaic, NS, overflowProblems, page, resolveOutDir,
 } from './make-instagram.mjs';
 import { GOAL } from './make-giving.mjs';
 
@@ -47,8 +52,6 @@ export const PRESENTS = 'The Jackson Heights Beautification Group Presents';
 /** Headline and sub, from the campaign brief. The en dash is U+2013. */
 export const HEADLINE = 'Support the 2026–2027 season';
 export const SUB_LEAD = 'Help us reach ';
-/** Brand-approved ticketing copy (design-system/CLAUDE.md). Stands for "free community concerts". */
-export const FREE_LINE = 'Free Admission';
 
 /** Share of each side kept clear of key content (the central 85%, so a 7.5% margin on each side). */
 export const SAFE_MARGIN = 0.075;
@@ -96,11 +99,9 @@ function copyBlock(g) {
     + `<div style="${css({ marginTop: 12, display: 'flex', justifyContent: 'center' })}">${horizontalMark(40)}</div>`
     + `<div style="${css({ marginTop: 12, width: MOSAIC_W })}">${mosaic('bar')}</div>`
     + `<div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 56, lineHeight: 1.04, letterSpacing: '-0.02em',
-        color: PAPER.text, marginTop: 14, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
-    + `<div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 28, lineHeight: 1.3, color: PAPER.text, marginTop: 8,
+        color: PAPER.text, marginTop: 16, whiteSpace: 'nowrap' })}">${esc(HEADLINE)}</div>`
+    + `<div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 28, lineHeight: 1.3, color: PAPER.text, marginTop: 10,
         whiteSpace: 'nowrap' })}">${esc(SUB_LEAD)}<strong style="${css({ fontStyle: 'normal', fontWeight: 900, color: PAPER.accent })}">${esc(GOAL)}</strong></div>`
-    + `<div style="${css({ marginTop: 12, fontSize: 13, color: PAPER.accent, fontWeight: 700, textTransform: 'uppercase',
-        letterSpacing: '0.22em', fontFamily: TEXT })}">${esc(FREE_LINE)}</div>`
     + `</div>`;
 }
 
@@ -125,9 +126,10 @@ export function buildGofundmeCover(dsp) {
 }
 
 /**
- * Safe-zone check, run on every graphic. Every text line and rule must sit inside the 85% zone. Elements marked
- * data-frame are full-bleed boxes (the photo band and the copy block) and are skipped as boxes. Their content is
- * still checked. Only the text and rules count, not the bleed photo.
+ * Safe-zone check, run on every graphic. Every line of text must sit inside the 85% zone, measured from the glyphs:
+ * a Range over each element's own text nodes gives the real text extent, so a nowrap line that runs past its box is
+ * caught. Elements with no text of their own (wrappers, the wordmark and mosaic mounts) are measured by their box.
+ * Elements marked data-frame are full-bleed boxes and are skipped; their text children are still checked.
  * @param {import('playwright').Page} pg
  * @param {{cssW: number, inset: {l: number, r: number, t: number, b: number}}} g
  * @returns {Promise<string[]>} problems (empty when the content fits)
@@ -142,11 +144,27 @@ export async function safeZoneProblems(pg, g) {
     const right = r.right - inset.r * k;
     const top = r.top + inset.t * k;
     const bottom = r.bottom - inset.b * k;
+    /** The union of the glyph rects of an element's own text, or null when it has no own text. */
+    const textExtent = (el) => {
+      const texts = [...el.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim() !== '');
+      if (!texts.length) return null;
+      const range = document.createRange();
+      let box = null;
+      for (const t of texts) {
+        range.selectNodeContents(t);
+        const b = range.getBoundingClientRect();
+        if (b.width === 0 && b.height === 0) continue;
+        box = box
+          ? { left: Math.min(box.left, b.left), top: Math.min(box.top, b.top), right: Math.max(box.right, b.right), bottom: Math.max(box.bottom, b.bottom) }
+          : { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+      }
+      return box;
+    };
     const problems = [];
     for (const el of art.querySelectorAll('*')) {
       if (el.hasAttribute('data-frame')) continue;
-      const b = el.getBoundingClientRect();
-      if (b.width === 0 && b.height === 0) continue;
+      const b = textExtent(el) ?? el.getBoundingClientRect();
+      if (b.right - b.left === 0 && b.bottom - b.top === 0) continue;
       if (b.left < left - 0.5 || b.right > right + 0.5 || b.top < top - 0.5 || b.bottom > bottom + 0.5) {
         const label = (el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
         problems.push(`"${label}" is outside the 85% safe zone (${Math.round(b.left - r.left)},${Math.round(b.top - r.top)} to ${Math.round(b.right - r.left)},${Math.round(b.bottom - r.top)} px)`);
@@ -154,6 +172,22 @@ export async function safeZoneProblems(pg, g) {
     }
     return problems;
   }, { cssW: g.cssW, inset: g.inset });
+}
+
+/**
+ * Photo check: every image on the artboard must have loaded (naturalWidth > 0). A missing or broken photo would
+ * otherwise ship as an empty band.
+ * @param {import('playwright').Page} pg
+ * @returns {Promise<string[]>} problems (empty when the photo loaded)
+ */
+export async function photoProblems(pg) {
+  return pg.evaluate(() => {
+    const imgs = [...document.querySelectorAll('.ig-artboard img')];
+    if (!imgs.length) return ['no photo on the page'];
+    return imgs
+      .filter((i) => !(i.complete && i.naturalWidth > 0))
+      .map((i) => `photo did not load: ${i.getAttribute('src')}`);
+  });
 }
 
 /**
@@ -171,22 +205,63 @@ export async function resolveCoverOutDir(arg) {
 }
 
 /**
- * Writes each graphic's PNG and HTML into outDir. PNGs render from the in-memory page, served at the design-system
- * root. HTML uses paths relative to outDir, and is written only after every PNG has rendered. If any render fails,
- * the PNGs written in this run are removed.
+ * Parses the CLI. Only --out <dir> is accepted. Any other flag, a positional argument, a repeated --out or a missing
+ * value is an error, so a typo cannot silently change where files go.
+ * @param {string[]} argv
+ * @returns {{out?: string}}
+ */
+export function parseCoverArgs(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a !== '--out') throw new Error(`make-gofundme-cover: unknown argument ${a} (only --out <dir> is accepted)`);
+    if (args.out !== undefined) throw new Error('make-gofundme-cover: --out given more than once');
+    const v = argv[i + 1];
+    if (v === undefined || v.startsWith('--')) throw new Error('make-gofundme-cover: --out needs a folder path');
+    args.out = v;
+    i++;
+  }
+  return args;
+}
+
+/**
+ * Refuses any output path that already exists as a symlink or a folder. A symlink would route the write to wherever it
+ * points, and a folder cannot be replaced by a file. A missing path is fine.
+ * @param {string[]} paths
+ */
+export async function refuseUnsafeTargets(paths) {
+  for (const p of paths) {
+    let st;
+    try {
+      st = await lstat(p);
+    } catch (err) {
+      if (err.code === 'ENOENT') continue;
+      throw err;
+    }
+    if (st.isSymbolicLink()) throw new Error(`make-gofundme-cover: refusing to write ${p}: it is a symbolic link`);
+    if (st.isDirectory()) throw new Error(`make-gofundme-cover: refusing to write ${p}: it is a folder`);
+  }
+}
+
+/**
+ * Renders both graphics into a temp folder inside outDir, then moves the four files into outDir. Nothing reaches outDir
+ * until every render and check has passed. On any failure the temp folder is removed, so only temp files are deleted
+ * and earlier output is untouched.
  * @param {{outDir: string, render?: typeof renderPage}} opts outDir is a real path already checked by resolveCoverOutDir
  * @returns {Promise<Array<{name: string, html: string, png: string, size: string, hosts: string[], warnings: string[]}>>}
  */
 export async function renderGofundmeCover({ outDir, render = renderPage }) {
   await mkdir(outDir, { recursive: true });
+  const finalPaths = GRAPHICS.flatMap((g) => [path.join(outDir, g.name + '.png'), path.join(outDir, g.name + '.html')]);
+  await refuseUnsafeTargets(finalPaths);
   const fileDsp = path.relative(outDir, await realpath(DS_ROOT)).split(path.sep).join('/');
   const served = buildGofundmeCover('.');
   const files = buildGofundmeCover(fileDsp);
-  const results = [];
-  const pngs = [];
+  const tmp = await mkdtemp(path.join(outDir, '.gfm-cover-'));
   try {
+    const results = [];
     for (const g of served) {
-      const pngPath = path.join(outDir, g.name + '.png');
+      const tmpPng = path.join(tmp, g.name + '.png');
       const r = await render({
         root: DS_ROOT,
         pagePath: '/' + g.name + '.html',
@@ -196,30 +271,39 @@ export async function renderGofundmeCover({ outDir, render = renderPage }) {
         viewport: { width: g.outW, height: g.outH },
         scale: 1,
         selector: '.ig-artboard',
-        png: pngPath,
-        assertions: async (pg) => [...(await overflowProblems(pg)), ...(await safeZoneProblems(pg, g))],
+        png: tmpPng,
+        assertions: async (pg) => [
+          ...(await overflowProblems(pg)), ...(await safeZoneProblems(pg, g)), ...(await photoProblems(pg)),
+        ],
       });
-      pngs.push(pngPath);
       if (r.png.width !== g.outW || r.png.height !== g.outH) {
         throw new Error(`${g.name}.png is ${r.png.width}x${r.png.height}, expected ${g.outW}x${g.outH}`);
       }
-      results.push({
-        name: g.name, html: path.join(outDir, g.name + '.html'), png: pngPath,
-        size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings,
-      });
+      results.push({ name: g.name, size: `${g.outW}x${g.outH}`, hosts: r.hosts, warnings: r.warnings });
     }
-  } catch (err) {
-    await Promise.all(pngs.map((p) => unlink(p).catch(() => {})));
-    throw err;
+    // Exclusive create in the fresh temp folder: nothing is overwritten or followed while writing.
+    for (const f of files) {
+      await writeFile(path.join(tmp, f.name + '.html'), f.html, { encoding: 'utf8', flag: 'wx' });
+    }
+    // Every check has passed. Re-check the targets, then move the files into place.
+    await refuseUnsafeTargets(finalPaths);
+    for (const g of GRAPHICS) {
+      for (const ext of ['png', 'html']) {
+        await rename(path.join(tmp, `${g.name}.${ext}`), path.join(outDir, `${g.name}.${ext}`));
+      }
+    }
+    return results.map((r) => ({
+      ...r,
+      html: path.join(outDir, r.name + '.html'),
+      png: path.join(outDir, r.name + '.png'),
+    }));
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
   }
-  for (const f of files) {
-    await writeFile(path.join(outDir, f.name + '.html'), f.html, 'utf8');
-  }
-  return results;
 }
 
 async function cli(argv) {
-  const a = parseArgs(argv);
+  const a = parseCoverArgs(argv);
   const outDir = await resolveCoverOutDir(a.out);
   console.log(JSON.stringify(await renderGofundmeCover({ outDir }), null, 2));
 }

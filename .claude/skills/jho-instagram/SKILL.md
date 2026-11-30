@@ -141,7 +141,7 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
 ## GoFundMe cover and share image
 
 `make-gofundme-cover.mjs` writes the campaign image for "Support the Jackson Heights Orchestra 2026–2027 season" into
-`pr/20261201_GivingTuesday/` (gitignored): `JHO_GoFundMe_Cover_1280x720` (16:9, GoFundMe's landscape cover) and
+`pr/20261201_GivingTuesday/` (gitignored): `JHO_GoFundMe_Cover_1280x720` (16:9 landscape, used for the cover) and
 `JHO_GoFundMe_Share_1200x630` (link preview), each as PNG and standalone HTML.
 
 ```bash
@@ -149,16 +149,24 @@ cd "$(git rev-parse --show-toplevel)"
 node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>]
 ```
 
+- **CLI.** Only `--out <dir>` is accepted. Any other flag, a positional argument, a repeated `--out` or a missing value is an error.
+  `--out` must resolve (through symlinks) to a folder inside `<repo>/pr/`.
 - **Look.** The Giving Tuesday paper variant: presenter line, live-type horizontal Wordmark, bar mosaic, headline and
   sub. The top is a full-bleed band of `design-system/assets/photos/orchestra.jpg`, the approved ensemble photo, unstyled.
   Type sits on the solid paper ground below it. No overlay, duotone or gradient is used, and the wordmark is never on the
   photo (design-system readme: "no protection gradients", "never set on a busy photo"). The individual headshots are not used.
-- **Copy** is fixed in the script: presenter line, "Support the 2026–2027 season", "Help us reach $10,000",
-  "Free Admission" (approved ticketing copy). No QR, no URL, no statistic.
-- **Safe zone.** All text sits inside the central 85% (7.5% margin per side) for GoFundMe's mobile and desktop crops
-  and link previews. The photo band is full bleed and marked `data-frame`, so the check skips the band but checks its text.
-- **Checks.** Overflow check from `make-instagram.mjs` and the 85% safe-zone check, on every render. Sizes are verified after render.
-- Tests: `node --test .claude/skills/jho-instagram/make-gofundme-cover.test.mjs` (injected renderer, stub DOM for the zone check).
+- **Copy** is fixed in the script: presenter line, "Support the 2026–2027 season", "Help us reach $10,000". No QR, no URL,
+  no statistic, and no "Free Admission" line (the design system pairs it with the $20 suggested donation, which does not suit a fundraiser).
+- **Safe zone.** All text sits inside the central 85% (7.5% margin per side), so key content survives cropping on mobile,
+  desktop and in link previews. The check measures each line's glyph extent (a Range over its text), so a nowrap line
+  that runs past its box is caught. The photo band is full bleed and marked `data-frame`.
+- **Checks.** On every render: the overflow check from `make-instagram.mjs`, the glyph-measured 85% safe-zone check, and a
+  photo check (every image on the artboard must have `naturalWidth > 0`). Sizes are verified after render.
+- **Writes.** Both graphics render into a temp folder inside `--out`. Files move into place only after every render and check
+  passes. A failed run deletes its temp folder and leaves any earlier output untouched. Before writing, a symlink or folder
+  at an output path is refused.
+- Tests: `node --test .claude/skills/jho-instagram/make-gofundme-cover.test.mjs`. Most are unit tests (injected renderer,
+  stub DOM, temp folders). Two use a real Chromium render: a nowrap overflow is flagged, and a broken photo fails the render.
 
 ## Known quirks (found while building this)
 
