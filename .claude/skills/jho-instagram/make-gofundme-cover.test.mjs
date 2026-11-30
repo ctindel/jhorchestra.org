@@ -8,15 +8,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
 import {
-  buildGofundmeCover, contrast, COVER, graphicName, GROUNDS, luminance, MAX_VARIANTS, parseCoverArgs, PHOTO,
-  photoProblems, PRESENTS, refuseUnsafeTargets, renderGofundmeCover, resolveCoverOutDir, SCHEMES, safeInset,
-  safeZoneProblems, schemeProblems, TOKEN_HEX, WORDMARK_COLORS,
+  ACTION_VARIANTS, actionProblems, buildActionCover, buildGofundmeCover, contrast, contrastCheck, contrastOfLum,
+  contrastVerdict, COVER, graphicName, GROUNDS, HEADLINE_LINES, luminance, MAX_PHOTO_BYTES, MAX_VARIANTS, parseCoverArgs,
+  PHOTO, PHOTO_FILES, photoProblems, PRESENTS, PIXEL_PERCENTILE, readPhotos, refuseUnsafeTargets, relLum,
+  renderGofundmeCover, resolveCoverOutDir, SCHEMES, safeInset, safeZoneProblems, schemeProblems, SETS, TOKEN_HEX,
+  WORDMARK_COLORS,
 } from './make-gofundme-cover.mjs';
 
 const DSP = '../design-system';
@@ -70,19 +73,22 @@ const fakePage = { evaluate: (fn, arg) => fn(arg) };
 function fakeRender(extra = {}) {
   return async (o) => {
     await writeFile(o.png, 'png');
-    return { png: { path: o.png, width: o.width, height: o.height, scale: 1 }, hosts: [], warnings: [], ...extra };
+    return { png: { path: o.png, width: o.width * o.scale, height: o.height * o.scale, scale: 1 }, hosts: [], warnings: [], ...extra };
   };
 }
 
-test('one size, 1280x720, for every scheme; at most six variants (1 cover + 5 extras)', () => {
+test('one size, 2560x1440 PNG (1280x720 layout at device scale 2), for every scheme; at most six variants (1 cover + 5 extras)', () => {
   assert.equal(MAX_VARIANTS, 6);
   assert.ok(SCHEMES.length <= MAX_VARIANTS, `${SCHEMES.length} schemes, limit ${MAX_VARIANTS}`);
-  assert.equal(COVER.outW, 1280);
-  assert.equal(COVER.outH, 720);
+  assert.equal(COVER.cssW, 1280);
+  assert.equal(COVER.cssH, 720);
+  assert.equal(COVER.scale, 2);
+  assert.equal(COVER.outW, 2560);
+  assert.equal(COVER.outH, 1440);
   const out = buildGofundmeCover(DSP);
-  assert.deepEqual(out.map((g) => g.name), IDS.map((id) => `JHO_GoFundMe_Cover_${id}_1280x720`));
-  for (const g of out) assert.deepEqual([g.outW, g.outH], [1280, 720], g.name);
-  assert.equal(graphicName('paper'), 'JHO_GoFundMe_Cover_paper_1280x720');
+  assert.deepEqual(out.map((g) => g.name), IDS.map((id) => `JHO_GoFundMe_Cover_${id}_2560x1440`));
+  for (const g of out) assert.deepEqual([g.outW, g.outH], [2560, 1440], g.name);
+  assert.equal(graphicName('paper'), 'JHO_GoFundMe_Cover_paper_2560x1440');
 });
 
 test('the Share 1200x630 image is gone: no build, render or CLI path produces it', () => {
@@ -327,7 +333,7 @@ test('parseCoverArgs accepts only --out <dir> and --scheme <id>; any other flag 
   assert.deepEqual(parseCoverArgs(['--out', '/x/y']), { out: '/x/y' });
   assert.deepEqual(parseCoverArgs(['--scheme', 'blue']), { scheme: 'blue' });
   assert.deepEqual(parseCoverArgs(['--out', '/x', '--scheme', 'ink']), { out: '/x', scheme: 'ink' });
-  assert.throws(() => parseCoverArgs(['--foo']), /unknown argument --foo \(only --out <dir> and --scheme/);
+  assert.throws(() => parseCoverArgs(['--foo']), /unknown argument --foo \(only --out <dir>, --scheme <id>/);
   assert.throws(() => parseCoverArgs(['--url', 'https://x']), /unknown argument --url/);
   assert.throws(() => parseCoverArgs(['--allow-manage-url']), /unknown argument --allow-manage-url/);
   assert.throws(() => parseCoverArgs(['positional']), /unknown argument positional/);
@@ -338,21 +344,54 @@ test('parseCoverArgs accepts only --out <dir> and --scheme <id>; any other flag 
   assert.throws(() => parseCoverArgs(['--scheme', 'teal']), /unknown scheme teal/);
 });
 
+test('--set action needs --photos, --photos is for the action set only, and an unknown set is refused', () => {
+  assert.throws(() => parseCoverArgs(['--set', 'action']), /--set action needs --photos <dir>/);
+  assert.throws(() => parseCoverArgs(['--photos', '/x']), /--photos is only for --set action/);
+  assert.throws(() => parseCoverArgs(['--set', 'scheme', '--photos', '/x']), /--photos is only for --set action/);
+  assert.throws(() => parseCoverArgs(['--set', 'nope']), /unknown set nope/);
+  assert.throws(() => parseCoverArgs(['--set', 'action', '--photos', '/a', '--photos', '/b']), /--photos given more than once/);
+  assert.deepEqual(parseCoverArgs(['--set', 'action', '--photos', '/x', '--scheme', 'E']), { set: 'action', photos: '/x', scheme: 'E' });
+});
+
+test('--scheme is checked against the chosen set: a scheme id is not an action id, and an action id is not a scheme', () => {
+  assert.throws(() => parseCoverArgs(['--set', 'action', '--photos', '/x', '--scheme', 'blue']), /unknown scheme blue \(one of A, B, C, D, E\)/);
+  assert.throws(() => parseCoverArgs(['--scheme', 'E']), /unknown scheme E \(one of paper, ink, blue, saffron, paper-bottom\)/);
+});
+
 test('success: all five pairs move into outDir, replacing earlier files, and no temp folder is left', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
   try {
     await writeFile(path.join(dir, graphicName('paper') + '.png'), 'OLD');
     const render = async (o) => {
       await writeFile(o.png, 'NEW');
-      return { png: { width: o.width, height: o.height }, hosts: [], warnings: [] };
+      return { png: { width: o.width * o.scale, height: o.height * o.scale }, hosts: [], warnings: [] };
     };
     const results = await renderGofundmeCover({ outDir: dir, render });
     assert.deepEqual(results.map((r) => r.id), IDS);
-    assert.deepEqual(results.map((r) => r.size), IDS.map(() => '1280x720'));
+    assert.deepEqual(results.map((r) => r.size), IDS.map(() => '2560x1440'));
     assert.equal(results[0].png, path.join(dir, graphicName('paper') + '.png'));
     assert.equal(await readFile(path.join(dir, graphicName('paper') + '.png'), 'utf8'), 'NEW');
     const want = IDS.flatMap((id) => [graphicName(id) + '.html', graphicName(id) + '.png']).sort();
     assert.deepEqual((await readdir(dir)).sort(), want);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the cover is rendered at device scale 2 from a 1280x720 CSS layout, and the PNG size is checked in device pixels', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
+  try {
+    const seen = [];
+    const render = async (o) => {
+      seen.push({ width: o.width, height: o.height, scale: o.scale, viewport: o.viewport });
+      await writeFile(o.png, 'png');
+      return { png: { width: o.width * o.scale, height: o.height * o.scale }, hosts: [], warnings: [] };
+    };
+    await renderGofundmeCover({ outDir: dir, render, schemes: [SCHEMES[0]] });
+    assert.deepEqual(seen, [{ width: 1280, height: 720, scale: 2, viewport: { width: 1280, height: 720 } }]);
+    // A render at scale 1 (a 1280x720 PNG) is refused, so the 2x output cannot silently fall back.
+    const low = async (o) => ({ png: { width: o.width, height: o.height }, hosts: [], warnings: [] });
+    await assert.rejects(renderGofundmeCover({ outDir: dir, render: low, schemes: [SCHEMES[0]] }), /expected 2560x1440/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -386,7 +425,7 @@ test('a PNG at or over 20 MB is refused, and nothing is moved into outDir', asyn
   try {
     const big = async (o) => {
       await writeFile(o.png, Buffer.alloc(20 * 1024 * 1024));
-      return { png: { width: o.width, height: o.height }, hosts: [], warnings: [] };
+      return { png: { width: o.width * o.scale, height: o.height * o.scale }, hosts: [], warnings: [] };
     };
     await assert.rejects(renderGofundmeCover({ outDir: dir, render: big, schemes: [SCHEMES[0]] }), /over the 20 MB cover limit/);
     assert.deepEqual(await readdir(dir), []);
@@ -405,7 +444,7 @@ test('failure leaves earlier good output untouched and removes only the temp fol
       n++;
       if (n === 3) throw new Error('render checks failed: overflow');
       await writeFile(o.png, 'NEW');
-      return { png: { width: o.width, height: o.height }, hosts: [], warnings: [] };
+      return { png: { width: o.width * o.scale, height: o.height * o.scale }, hosts: [], warnings: [] };
     };
     await assert.rejects(renderGofundmeCover({ outDir: dir, render }), /overflow/);
     assert.deepEqual((await readdir(dir)).sort(), [...good].sort(), 'no temp folder or new file is left');
@@ -421,9 +460,9 @@ test('a size mismatch, found after a render, also leaves earlier output untouche
     await writeFile(path.join(dir, graphicName('ink') + '.png'), 'GOOD');
     const render = async (o) => {
       await writeFile(o.png, 'NEW');
-      return { png: { width: o.width - 1, height: o.height }, hosts: [], warnings: [] };
+      return { png: { width: o.width * o.scale - 1, height: o.height * o.scale }, hosts: [], warnings: [] };
     };
-    await assert.rejects(renderGofundmeCover({ outDir: dir, render, schemes: [SCHEMES[1]] }), /expected 1280x720/);
+    await assert.rejects(renderGofundmeCover({ outDir: dir, render, schemes: [SCHEMES[1]] }), /expected 2560x1440/);
     assert.deepEqual(await readdir(dir), [graphicName('ink') + '.png']);
     assert.equal(await readFile(path.join(dir, graphicName('ink') + '.png'), 'utf8'), 'GOOD');
   } finally {
@@ -464,5 +503,213 @@ test('refuseUnsafeTargets: a missing path is fine, a symlink or a folder is refu
     assert.ok((await lstat(path.join(dir, 'folder'))).isDirectory());
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/* ───────────────────────── action-photo set (--set action) ───────────────────────── */
+
+const FAKE_JPEG = 'data:image/jpeg;base64,AAAA';
+const FAKE_PHOTOS = { church: FAKE_JPEG, stage: FAKE_JPEG };
+const ACTION_IDS = ['A', 'B', 'C', 'D', 'E'];
+
+/**
+ * Stub of the Playwright page contrastCheck reads. The first evaluate returns the glyph boxes, the second returns the
+ * RGBA pixels for those boxes (pixelsFor). addStyleTag records whether the copy was hidden, and the handle's evaluate
+ * records its removal, so a test can see the style is gone before the final PNG.
+ */
+function stubContrastPage(targets, pixelsFor) {
+  const state = { styled: false, removed: false, screenshotWhileStyled: false };
+  const pg = {
+    state,
+    evaluate: async (fn, arg) => (arg === undefined ? targets : pixelsFor(arg.rects)),
+    addStyleTag: async ({ content }) => {
+      assert.match(content, /\[data-copy\]\{visibility:hidden !important\}/);
+      state.styled = true;
+      return { evaluate: async () => { state.removed = true; } };
+    },
+    locator: () => ({ screenshot: async () => { state.screenshotWhileStyled = state.styled; return Buffer.from('png'); } }),
+  };
+  return pg;
+}
+
+/** RGBA pixels: n pixels of the given 0-255 grey. */
+const grey = (n, v) => Array.from({ length: n }, () => [v, v, v, 255]).flat();
+
+test('action set: five variants A to E, each named JHO_GoFundMe_Cover_action-<id>_2560x1440 and 2560x1440', () => {
+  const out = buildActionCover(DSP, ACTION_VARIANTS, FAKE_PHOTOS);
+  assert.deepEqual(out.map((g) => g.id), ACTION_IDS);
+  assert.deepEqual(out.map((g) => g.name), ACTION_IDS.map((id) => `JHO_GoFundMe_Cover_action-${id}_2560x1440`));
+  for (const g of out) assert.deepEqual([g.outW, g.outH], [2560, 1440], g.name);
+  assert.equal(graphicName('A', 'action'), 'JHO_GoFundMe_Cover_action-A_2560x1440');
+  assert.equal(graphicName('paper'), 'JHO_GoFundMe_Cover_paper_2560x1440', 'the scheme names are unchanged');
+});
+
+test('the default set is still the five colour schemes; each set has its own cap of six', () => {
+  assert.equal(SETS.scheme.items.length, 5, 'default set is the five schemes');
+  assert.equal(SETS.scheme.cap, 6);
+  assert.equal(SETS.action.cap, 6);
+  assert.equal(SETS.action.items.length, 5);
+});
+
+test('action set: more than six variants is refused before any render, with the action set named by its cap', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-out-'));
+  try {
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...ACTION_VARIANTS[0], id: `X${i}` }));
+    let renders = 0;
+    await assert.rejects(renderGofundmeCover({ outDir: dir, set: 'action', schemes: seven, photos: FAKE_PHOTOS,
+      render: async () => { renders++; } }), /7 variants, the limit is 6/);
+    assert.equal(renders, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('every action variant passes its static rules; a variant that breaks one is refused at build time', () => {
+  for (const v of ACTION_VARIANTS) assert.deepEqual(actionProblems(v), [], v.id);
+  const base = ACTION_VARIANTS[0];
+  assert.ok(actionProblems({ ...base, scrim: 80 }).some((p) => /scrim 80% is outside 0-60/.test(p)));
+  assert.ok(actionProblems({ ...base, photo: 'headshot' }).some((p) => /photo headshot is not one of/.test(p)));
+  assert.ok(actionProblems({ ...base, colors: { ...base.colors, text: '#FFFFFF' } }).some((p) => /text #FFFFFF is not a design-system token/.test(p)));
+  assert.throws(() => buildActionCover(DSP, [{ ...base, scrim: 80 }], FAKE_PHOTOS), /action A refused: scrim 80%/);
+  // Paper text on a paper plate is 1:1: refused on the static colour rule, before any pixel is sampled.
+  const plateClash = { ...base, plate: { ground: 'paper', x: 0, y: 0, w: 600, h: 720 }, colors: { ...base.colors, text: 'paper' } };
+  assert.ok(actionProblems(plateClash).some((p) => /text paper on the paper plate is 1\.00:1, below 3:1/.test(p)));
+});
+
+test('the percentile rule: a few light pixels behind the text do not fail it; a fifth of the box does', () => {
+  // 95% dark ground, 5% light: the 10th percentile is from the dark pixels, so the text passes.
+  const dark = [...grey(190, 30), ...grey(10, 230)];
+  assert.equal(contrastVerdict('#FAF6EE', dark, true).ok, true);
+  // 80% dark, 20% light: the 10th percentile is from the light pixels, so it fails (paper on light grey is about 1.5:1).
+  const busy = [...grey(160, 30), ...grey(40, 230)];
+  const v = contrastVerdict('#FAF6EE', busy, true);
+  assert.equal(v.ok, false);
+  assert.ok(v.p10 < 3, `p10 ${v.p10}`);
+  assert.equal(PIXEL_PERCENTILE, 0.1);
+  // Small text (the presenter) needs 4.5:1 where large text needs 3:1.
+  assert.equal(contrastVerdict('#FAF6EE', grey(20, 30), false).min, 4.5);
+  assert.equal(contrastVerdict('#FAF6EE', grey(20, 30), true).min, 3);
+});
+
+test('relative luminance is one function: the token contrast and the pixel contrast agree', () => {
+  assert.ok(Math.abs(relLum(0x80, 0x80, 0x80) - luminance('#808080')) < 1e-12);
+  assert.ok(Math.abs(contrastOfLum(luminance('#FFFFFF'), luminance('#000000')) - 21) < 1e-9);
+  assert.ok(Math.abs(contrast('#2A5D8F', '#FAF6EE') - contrastOfLum(luminance('#2A5D8F'), luminance('#FAF6EE'))) < 1e-12);
+});
+
+test('contrastCheck (stub): text over light pixels is refused, the copy is hidden only while sampling, and the style is removed', async () => {
+  const targets = [{ label: 'Support the 2026–2027 season', fg: 'paper', large: true, x: 96, y: 300, w: 400, h: 120 }];
+  const pg = stubContrastPage(targets, (rects) => rects.map((r) => grey(r.w * r.h, 240)));
+  const { problems, measured } = await contrastCheck(pg);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /"Support the 2026–2027 season" over the photo: 10th-percentile contrast 1\.\d\d:1 with paper, below 3:1/);
+  assert.equal(measured[0].ok, false);
+  assert.equal(pg.state.screenshotWhileStyled, true, 'the background was screenshotted with the copy hidden');
+  assert.equal(pg.state.removed, true, 'the hiding style is removed before the final PNG');
+});
+
+test('contrastCheck (stub): text over dark pixels passes and reports the measured percentile', async () => {
+  const targets = [{ label: 'Help us reach $10,000', fg: 'paper', large: true, x: 96, y: 500, w: 300, h: 40 }];
+  const pg = stubContrastPage(targets, (rects) => rects.map((r) => grey(r.w * r.h, 25)));
+  const { problems, measured } = await contrastCheck(pg);
+  assert.deepEqual(problems, []);
+  assert.equal(measured[0].ok, true);
+  assert.ok(measured[0].p10 >= 3, String(measured[0].p10));
+});
+
+test('contrastCheck (real Chromium): paper text on a paper ground is refused; ink on paper passes; the sampled box is the glyph box', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-probe-'));
+  const probe = (color) => `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0">`
+    + `<div class="ig-artboard" style="position:relative;width:1280px;height:720px;overflow:hidden;background:var(--jho-paper)">`
+    + `<div data-frame data-copy style="position:absolute;left:96px;top:300px;width:1088px">`
+    + `<div data-fg="${color}" data-contrast="large" style="font-family:var(--jho-font-display);font-weight:900;font-size:56px;color:var(--jho-${color})">Support the 2026–2027 season</div>`
+    + `</div></div></body></html>`;
+  const run = (color) => renderPage({
+    root: DS_ROOT, pagePath: `/gfm-contrast-${color}.html`, html: probe(color), width: 1280, height: 720,
+    viewport: { width: 1280, height: 720 }, scale: 2, selector: '.ig-artboard', png: path.join(dir, `${color}.png`),
+    requireFonts: [], dc: false, imageTimeoutMs: 3000,
+    assertions: async (pg) => (await contrastCheck(pg, 2)).problems,
+  });
+  try {
+    await assert.rejects(run('paper'), /"Support the 2026–2027 season" over the photo: 10th-percentile contrast 1\.0\d:1 with paper/);
+    const ok = await run('ink');
+    assert.equal(ok.png.width, 2560, 'the PNG is 2x the 1280 CSS layout');
+    // The sampled pixels are the glyph box at device scale: 2x2 device pixels for each CSS pixel of the box.
+    let area = null;
+    await renderPage({
+      root: DS_ROOT, pagePath: '/gfm-contrast-area.html', html: probe('ink'), width: 1280, height: 720,
+      viewport: { width: 1280, height: 720 }, scale: 2, selector: '.ig-artboard', png: path.join(dir, 'area.png'),
+      requireFonts: [], dc: false, imageTimeoutMs: 3000,
+      assertions: async (pg) => { const c = await contrastCheck(pg, 2); area = c.measured; return c.problems; },
+    });
+    assert.equal(area[0].pixels, area[0].w * area[0].h * 4);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('readPhotos: refuses a folder inside the repo, a non-JPEG, and a missing photo; reads two JPEGs as data URIs', async () => {
+  await assert.rejects(readPhotos(path.join(REPO, '.claude')), /--photos must be outside the repo/);
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'gfm-photos-'));
+  try {
+    await assert.rejects(readPhotos(dir), /missing photo/);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    await writeFile(path.join(dir, PHOTO_FILES.church), Buffer.from('not a jpeg'));
+    await writeFile(path.join(dir, PHOTO_FILES.stage), jpeg);
+    await assert.rejects(readPhotos(dir), /is not a JPEG/);
+    await writeFile(path.join(dir, PHOTO_FILES.church), jpeg);
+    const got = await readPhotos(dir);
+    assert.equal(got.church, `data:image/jpeg;base64,${jpeg.toString('base64')}`);
+    assert.ok(got.stage.startsWith('data:image/jpeg;base64,'));
+    assert.ok(MAX_PHOTO_BYTES >= 1024 * 1024);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('data-URI embed: the action photo is a data URI, never a file path, and the page needs no photo asset', () => {
+  for (const g of buildActionCover(DSP, ACTION_VARIANTS, FAKE_PHOTOS)) {
+    const srcs = [...g.html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(srcs.length >= 1, g.name);
+    for (const s of srcs) assert.ok(s.startsWith('data:image/jpeg;base64,'), `${g.name}: ${s.slice(0, 30)}`);
+    assert.doesNotMatch(g.html, /assets\/photos\/(church|stage)|church\.jpg|stage\.jpg/, g.name);
+    assert.doesNotMatch(g.html, /assets\/photos\/(alex-wen|michael-lee|orchestra)/, g.name);
+  }
+});
+
+test('no action photo is committed or added to design-system: the repo holds none of the two photos', () => {
+  const tracked = execFileSync('git', ['ls-files'], { cwd: REPO, encoding: 'utf8' }).split('\n');
+  assert.deepEqual(tracked.filter((f) => /(^|\/)(church|stage)\.jpg$/i.test(f)), []);
+  for (const name of Object.values(PHOTO_FILES)) {
+    assert.equal(existsSync(path.join(DS_ROOT, 'assets', 'photos', name)), false, name);
+  }
+});
+
+test('action HTML: colour only through tokens, one flat color-mix scrim at most, no gradient or blur, and the filter only on E', () => {
+  for (const g of buildActionCover(DSP, ACTION_VARIANTS, FAKE_PHOTOS)) {
+    assert.doesNotMatch(g.html.replace(/data:image\/jpeg;base64,[A-Za-z0-9+/=]+/g, ''), /#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b|rgba\(/, g.name);
+    assert.doesNotMatch(g.html, /gradient|backdrop|blur|opacity:0|box-shadow:(?!none)/i, g.name);
+    assert.ok((g.html.match(/color-mix\(/g) ?? []).length <= 1, `${g.name}: more than one scrim`);
+    const filtered = /filter:grayscale/.test(g.html);
+    assert.equal(filtered, g.id === 'E', `${g.name}: duotone filter only on E`);
+  }
+});
+
+test('action copy is the brief in every variant: presenter, headline (on two lines), sub with the goal; no Free Admission, URL or QR', () => {
+  assert.deepEqual(HEADLINE_LINES.join(' '), 'Support the 2026–2027 season');
+  for (const g of buildActionCover(DSP, ACTION_VARIANTS, FAKE_PHOTOS)) {
+    const t = visibleText(g.html);
+    assert.ok(t.includes('The Jackson Heights Beautification Group Presents'), g.name);
+    assert.ok(t.includes('Support the 2026–2027 season'), g.name);
+    assert.ok(t.includes('Help us reach $10,000'), g.name);
+    assert.doesNotMatch(t, /free|admission|suggested donation/i, g.name);
+    assert.doesNotMatch(g.html, /<svg|donate-on|gofundme\.com|https?:\/\//i, g.name);
+  }
+});
+
+test('the scheme set is unchanged by the action code: its HTML is the same markup with no data URI and no action copy hooks', () => {
+  for (const g of buildGofundmeCover(DSP)) {
+    assert.doesNotMatch(g.html, /data-copy|data:image/, g.name);
   }
 });

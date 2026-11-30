@@ -141,8 +141,10 @@ node .claude/skills/jho-instagram/make-giving.mjs [--out <dir>] [--url <https go
 ## GoFundMe cover
 
 `make-gofundme-cover.mjs` writes the campaign cover for "Support the Jackson Heights Orchestra 2026–2027 season" into
-`pr/20261201_GivingTuesday/` (gitignored). There is one size, 1280x720 (16:9 landscape, used for the cover), in five colour
-schemes. Each is a PNG and a standalone HTML: `JHO_GoFundMe_Cover_<scheme>_1280x720`.
+`pr/20261201_GivingTuesday/` (gitignored). There is one size, a 2560x1440 PNG (16:9 landscape, used for the cover), in five colour
+schemes. Each is a PNG and a standalone HTML: `JHO_GoFundMe_Cover_<scheme>_2560x1440`. The layout is 1280x720 CSS px rendered at
+device scale 2, so the live text (wordmark, presenter, headline, sub) is sharp when GoFundMe or a viewer scales the image down or up.
+Every safe-zone, contrast and layout check runs on the 1280x720 CSS layout, and the contrast sampling reads the 2x screenshot.
 
 | Scheme | Look | Notes |
 | --- | --- | --- |
@@ -161,14 +163,14 @@ node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--schem
   Any other flag, a positional argument, a repeated flag or an unknown id is an error. `--out` must resolve (through symlinks)
   to a folder inside `<repo>/pr/`.
 - **Limits.** GoFundMe takes one cover plus up to five extra photos, so the generator refuses more than six graphics. Each PNG
-  must be under 20 MB, and the generator checks this. Current PNGs are about 0.65 MB each.
+  must be under 20 MB, and the generator checks this. The scheme PNGs are about 2.1 MB each; the action PNGs are 1.1 to 3.2 MB.
 - **Colour.** Every colour is a design-system token (`design-system/tokens/colors.css`) used through `var(--jho-…)`. No hex
   literal or rgba reaches the HTML. Each scheme is checked against WCAG 2.x contrast on the token hex values before it renders:
   body text (the 15px presenter) needs 4.5:1, and the large headline and goal and the wordmark need 3:1. A scheme below its
   minimum throws. Grounds are paper, ink, subway or saffron. Wordmark colours are the Wordmark component's documented colourways.
 - **Refused.** A tandoor ground: ink on tandoor is 4.30:1 and paper on tandoor 3.74:1, below 4.5:1 for the presenter. A roosevelt
   (teal) ground: readme rule 3 says Roosevelt never appears alone, so it is mosaic-only.
-- **Look.** Presenter line, live-type horizontal Wordmark, bar mosaic, headline and sub. The photo is
+- **Look (scheme set, the default).** Presenter line, live-type horizontal Wordmark, bar mosaic, headline and sub. The photo is
   `design-system/assets/photos/orchestra.jpg`, the approved ensemble photo, unstyled: a full-bleed band with the copy on a solid
   ground beside it. No overlay, duotone or gradient, and the wordmark is never on the photo (design-system readme: "no protection
   gradients", "never set on a busy photo"). The individual headshots are not used. A left-half photo crop was not made: a 640x720
@@ -184,7 +186,44 @@ node .claude/skills/jho-instagram/make-gofundme-cover.mjs [--out <dir>] [--schem
   failed run deletes its temp folder and leaves any earlier output untouched. A symlink or folder at an output path is refused before
   writing.
 - Tests: `node --test .claude/skills/jho-instagram/make-gofundme-cover.test.mjs`. Most are unit tests (injected renderer, stub DOM,
-  temp folders, scheme tokens and contrast). Two use a real Chromium render: a nowrap overflow is flagged, and a broken photo fails.
+  temp folders, scheme tokens and contrast). Real Chromium renders cover a nowrap overflow, a broken photo, and the pixel contrast check.
+
+### Action-photo set (`--set action`), exploration
+
+User-requested, for the GoFundMe cover only. It is a **departure** from the design-system photo rules: the copy is layered ON a
+real action photo, where `design-system/readme.md` says "no protection gradients", "never set on a busy photo", and photos are
+unstyled. The default (`--set scheme`) output is unchanged. Nothing from this set goes into `design-system/`.
+
+```bash
+node .claude/skills/jho-instagram/make-gofundme-cover.mjs --set action --photos <dir> [--scheme <A-E>] [--out <dir>]
+```
+
+- **Photos.** `--photos <dir>` must hold `church.jpg` (conductor top-right, strings, church wall) and `stage.jpg` (full orchestra on
+  a stage with a red backdrop). They are read as JPEG data URIs and embedded in each standalone HTML, so the render needs no repo
+  asset. The folder must be **outside the repo** (the run refuses otherwise), each file must be a JPEG under 8 MB, and symlinks are
+  refused. Make the copies with `sips -s format jpeg -s formatOptions 85 -Z 2560 <orig> --out <dir>/<name>.jpg` (2560 px wide, quality 85).
+- **Variants.** Five, A to E, cap six (its own cap; the scheme set keeps its cap of six). Files are
+  `JHO_GoFundMe_Cover_action-<id>_2560x1440.png` and `.html` (2x device scale, as the scheme set).
+  - A: stage photo, copy top-left on the dark ceiling and red backdrop, no plate or scrim.
+  - B: stage photo, solid paper plate bottom-left holding the wordmark, bar, headline and sub; the photo shows through the rest.
+  - C: church photo, solid subway plate across the left third; the conductor stays visible on the right.
+  - D: church photo, one flat ink scrim (55%) and the large paper headline bottom-left over the players' backs.
+  - E: stage photo as an ink/saffron duotone (greyscale multiplied over saffron, lifted to ink in lighten mode), copy top-right.
+- **The rules that still hold.** Tokens only (`var(--jho-…)`, no hex, no rgba). Brand fonts. The wordmark is live type. Copy is the
+  same as the scheme set (no Free Admission, no URL, no QR, no statistic). Each variant is one full-bleed photo, at most one flat
+  scrim (`color-mix` of `--jho-ink`, a tint, not a gradient), at most one solid plate in paper, ink or subway, and the duotone on E
+  only. No blur, no backdrop, no gradient, no added element.
+- **Contrast on the pixels (`contrastCheck`).** For every text element, the glyph box (the union of its own text, or the wordmark's
+  box) is sampled from a screenshot of the artboard with the copy hidden, so only the photo, scrim and plate are measured. The
+  verdict is the 10th-percentile WCAG contrast over the box: 4.5:1 for small text (the presenter line) and 3:1 for large text (the
+  headline, the sub, the goal and the wordmark). A variant below its minimum is refused. Plates are also checked statically
+  (`actionProblems`), since their ground is solid.
+- **Measured values** (this run, 10th percentile, per text element): see the run output in `contrast` for each PNG. Each one
+  is printed in the CLI JSON.
+- **Checks.** Everything from the scheme set (overflow, 85% safe zone, photo `naturalWidth`, exact size, 20 MB), plus the contrast
+  check. Writes go through the same temp folder and atomic move.
+- Tests: the `action` cases in `make-gofundme-cover.test.mjs` (cap, static refusal, percentile rule, stubbed and real Chromium contrast,
+  photo reader, data-URI embed, no committed photos, token-only colour, one scrim at most, duotone on E only).
 
 ## Known quirks (found while building this)
 
