@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { renderPage } from '../jho-render/render.mjs';
 import { esc } from '../jho-concert-poster/make-poster.mjs';
 import {
-  artboard, css, isInside, mosaic, overflowProblems, page, parseArgs, resolveOutDir, STORY, SQUARE, wordmark,
+  artboard, css, isInside, mosaic, NS, overflowProblems, page, parseArgs, resolveOutDir, STORY, SQUARE, wordmark,
 } from './make-instagram.mjs';
 import { qrSvg } from './qr.mjs';
 
@@ -54,13 +54,19 @@ export const GIVE_URL = 'https://www.gofundme.com/f/support-the-jackson-heights-
 export const GIVE_LABEL = 'gofundme.com';
 const GIVE_HOSTS = new Set(['gofundme.com', 'www.gofundme.com']);
 
-/** Story safe zone: 250 px at the top and at the bottom of the 1920 px frame, in artboard CSS px. */
-const SAFE_CSS = (250 * STORY.cssH) / STORY.outH;
-/** Bottom edge of the story sticker zone, output px. Lower than 1560 would leave the block short of the 1670 edge. */
-export const STORY_BOTTOM_OUT = 1660;
-const STORY_PAD = {
-  top: 80, bottom: STORY.cssH - (STORY_BOTTOM_OUT * STORY.cssH) / STORY.outH, side: 28,
-};
+/**
+ * Story safe zones, in 1920 px output frame units. Instagram draws its header over the top of a story and its reply
+ * bar over the bottom, so key content stays between them. The user set 215 px top and 255 px bottom for this layout
+ * (the bottom is deeper because the reply bar is taller than the header). Content spans 215 to 1665.
+ */
+export const STORY_SAFE_TOP_OUT = 215;
+export const STORY_SAFE_BOTTOM_OUT = 255;
+const toCssY = (outY) => (outY * STORY.cssH) / STORY.outH;
+/** Safe-zone insets in artboard CSS px, as used by the bounds check. */
+const SAFE_CSS = { top: toCssY(STORY_SAFE_TOP_OUT), bottom: toCssY(STORY_SAFE_BOTTOM_OUT) };
+/** Bottom edge of the story sticker zone and of all story content, output px (the 1665 px content edge). */
+export const STORY_BOTTOM_OUT = STORY.outH - STORY_SAFE_BOTTOM_OUT;
+const STORY_PAD = { top: SAFE_CSS.top, bottom: SAFE_CSS.bottom, side: 24 };
 /** Empty area for the user's Instagram link sticker: 420 x 160 output px, in artboard CSS px. Keep it empty. */
 const STICKER = { w: (420 * STORY.cssW) / STORY.outW, h: (160 * STORY.cssH) / STORY.outH };
 /**
@@ -71,12 +77,15 @@ const SQUARE_QR = 128;
 /** Square wordmark height, CSS px. Reduced from 120 to make room for the larger QR. */
 const SQUARE_MARK = 96;
 /**
- * Story QR size, CSS px. 92 CSS px is about 292 output px, which is 49 modules at about 6 output px each. That is
- * larger than the square QR and still well above the 4 px per module minimum.
+ * Story QR size, CSS px. 108 CSS px is about 343 output px, which is 49 modules at about 7 output px each.
+ * The story QR is the largest code on any graphic, so it scans at a glance from the phone's screen.
  */
-export const STORY_QR = 92;
-/** Story wordmark height, CSS px. */
-const STORY_MARK = 72;
+export const STORY_QR = 108;
+/**
+ * Story wordmark font size, CSS px, for the one-line (horizontal) lockup. The stacked lockup needs about 3.3 times
+ * this in height, so one line frees the height the larger type needs. It spans nearly the full content width.
+ */
+const STORY_MARK = 22;
 
 const DISPLAY = 'var(--jho-font-display)';
 const TEXT = 'var(--jho-font-text)';
@@ -220,38 +229,54 @@ function footer(t, qrSize, url) {
 /* ───────────────────────── 9:16 ───────────────────────── */
 
 /**
- * Variant A story, paper. The goal figure is the largest type on the graphic. Everything sits inside the 250 px
- * safe zones: the top block starts at the 80 px padding, and the sticker zone ends at STORY_BOTTOM_OUT.
+ * The story top block: the presenter line, then the one-line wordmark. Centred, because the one-line lockup spans the
+ * content width and the rest of the story is centred under it.
+ */
+function storyTop(t) {
+  return `<div style="${css({ textAlign: 'center' })}">
+  ${presenter(t, { size: 10, letterSpacing: '0.16em', nowrap: false })}
+  <div style="${css({ marginTop: 6, display: 'flex', justifyContent: 'center' })}">${storyMark(t)}</div>
+</div>`;
+}
+
+/**
+ * The one-line (horizontal) wordmark from the kit. `height` is the font size for this lockup. The shared wordmark()
+ * helper does not expose the orientation prop, so this mounts the same design-system component directly.
+ */
+function storyMark(t) {
+  return `<x-import component-from-global-scope="${NS}.Wordmark" orientation="horizontal" color="${t.wordmark}" height="${STORY_MARK}"></x-import>`;
+}
+
+/**
+ * Variant A story, paper. The goal figure is the largest type on the graphic and spans about 85% of the width. The
+ * middle block is centred between the wordmark and the footer. Content spans 215 to 1665 output px.
  */
 function storyA(t, url) {
   return `
-<div>
-  ${presenter(t, { size: 9, letterSpacing: '0.16em', nowrap: false })}
-  <div style="${css({ marginTop: 8 })}">${wordmark({ color: t.wordmark, height: STORY_MARK })}</div>
-</div>
-<div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
-  <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 500, fontSize: 32, lineHeight: 1.05, letterSpacing: '-0.01em', color: t.accent })}">Giving Tuesday</div>
-  <div style="${css({ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.18em', color: t.text, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
-  <div style="${css({ marginTop: 6, paddingTop: 5, borderTop: `1.5px solid ${t.rule}` })}">
-    <div style="${css({ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em', color: t.accent })}">Goal</div>
-    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 56, lineHeight: 1, letterSpacing: '-0.02em', color: t.goal, marginTop: 2 })}">${esc(GOAL)}</div>
-    <p style="${css({ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.35, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</p>
+${storyTop(t)}
+<div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' })}">
+  <div style="${css({ fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 500, fontSize: 40, lineHeight: 1.02, letterSpacing: '-0.01em', color: t.accent })}">Giving Tuesday</div>
+  <div style="${css({ fontSize: 14, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.18em', color: t.text, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
+  <div style="${css({ alignSelf: 'stretch', marginTop: 10, paddingTop: 8, borderTop: `1.5px solid ${t.rule}` })}">
+    <div style="${css({ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em', color: t.accent })}">Goal</div>
+    <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 76, lineHeight: 0.92, letterSpacing: '-0.02em', color: t.goal, marginTop: 2, whiteSpace: 'nowrap' })}">${esc(GOAL)}</div>
+    <p style="${css({ margin: '10px 0 0', fontSize: 13, lineHeight: 1.3, color: t.muted, textWrap: 'balance' })}">Donate on GoFundMe to support the Jackson Heights Orchestra’s 2026–2027 season.</p>
   </div>
 </div>
 ${storyFooter(t, url)}`;
 }
 
-/** Variant B story, ink. The headline is the ask. The kit's brand line is left out to keep the 250 px zones clear. */
+/**
+ * Variant B story, ink. The headline is the ask, set large and balanced over four lines. The kit's brand line is
+ * left out so the headline and the footer keep the story's safe zones.
+ */
 function storyB(t, url) {
   return `
-<div>
-  ${presenter(t, { size: 9, letterSpacing: '0.16em', nowrap: false })}
-  <div style="${css({ marginTop: 8 })}">${wordmark({ color: t.wordmark, height: STORY_MARK })}</div>
-</div>
-<div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center' })}">
+${storyTop(t)}
+<div style="${css({ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' })}">
   <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.2em' })}">Giving Tuesday</div>
-  <div style="${css({ fontSize: 16, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
-  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 33, lineHeight: 1.08, letterSpacing: '-0.02em', color: t.text, marginTop: 14 })}">Help us reach <span style="${css({ color: t.goal })}">${esc(GOAL)}</span> for the 2026–2027 season</div>
+  <div style="${css({ fontSize: 18, color: t.text, fontWeight: 600, marginTop: 4 })}">${esc(GIVING_DAY)}</div>
+  <div style="${css({ fontFamily: DISPLAY, fontWeight: 900, fontSize: 39, lineHeight: 1.02, letterSpacing: '-0.02em', color: t.text, marginTop: 14, textWrap: 'balance' })}">Help us reach <span style="${css({ color: t.goal, whiteSpace: 'nowrap' })}">${esc(GOAL)}</span> for the <span style="${css({ whiteSpace: 'nowrap' })}">2026–2027</span> season</div>
 </div>
 ${storyFooter(t, url)}`;
 }
@@ -261,16 +286,16 @@ ${storyFooter(t, url)}`;
  * area for the user's Instagram link sticker. Stories say no "Link in bio" (the sticker is the link).
  */
 function storyFooter(t, url) {
-  return `<div style="${css({ display: 'flex', flexDirection: 'column', gap: 6 })}">
-  <div style="${css({ display: 'flex', alignItems: 'center', gap: 14, paddingTop: 6, borderTop: `1.5px solid ${t.footRule}` })}">
+  return `<div style="${css({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 })}">
+  <div style="${css({ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, paddingTop: 6, alignSelf: 'stretch', borderTop: `1.5px solid ${t.footRule}` })}">
     ${qrBlock(STORY_QR, t, url, { label: false })}
-    <div style="${css({ display: 'flex', flexDirection: 'column', gap: 5 })}">
-      <div style="${css({ fontFamily: DISPLAY, fontWeight: 800, fontSize: 20, letterSpacing: '-0.01em', lineHeight: 1.1, whiteSpace: 'nowrap' })}">${esc(GIVE_LABEL)}</div>
-      <div style="${css({ fontSize: 14, color: t.accent, fontWeight: 700 })}">${esc(HANDLE)}</div>
-      <div style="${css({ fontSize: 11, color: t.accent, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', marginTop: 2 })}">Tap to give</div>
+    <div style="${css({ display: 'flex', flexDirection: 'column', gap: 4 })}">
+      <div style="${css({ fontFamily: DISPLAY, fontWeight: 800, fontSize: 24, letterSpacing: '-0.01em', lineHeight: 1.1, whiteSpace: 'nowrap' })}">${esc(GIVE_LABEL)}</div>
+      <div style="${css({ fontSize: 16, color: t.accent, fontWeight: 700 })}">${esc(HANDLE)}</div>
+      <div style="${css({ fontSize: 12, color: t.accent, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', marginTop: 2 })}">Tap to give</div>
     </div>
   </div>
-  <div data-sticker-zone="420x160" style="${css({ width: STICKER.w, height: STICKER.h, margin: '0 auto' })}"></div>
+  <div data-sticker-zone="420x160" style="${css({ width: STICKER.w, height: STICKER.h })}"></div>
 </div>`;
 }
 
@@ -287,8 +312,8 @@ function frame(t, ratio) {
 const LAYOUTS = {
   'A-1x1': { variant: 'A', ratio: '1x1', geo: SQUARE, body: squareA, inset: { l: 40, r: 40, t: 34, b: 28 } },
   'B-1x1': { variant: 'B', ratio: '1x1', geo: SQUARE, body: squareB, inset: { l: 40, r: 40, t: 34, b: 28 } },
-  'A-9x16': { variant: 'A', ratio: '9x16', geo: STORY, body: storyA, inset: { l: STORY_PAD.side, r: STORY_PAD.side, t: SAFE_CSS, b: SAFE_CSS } },
-  'B-9x16': { variant: 'B', ratio: '9x16', geo: STORY, body: storyB, inset: { l: STORY_PAD.side, r: STORY_PAD.side, t: SAFE_CSS, b: SAFE_CSS } },
+  'A-9x16': { variant: 'A', ratio: '9x16', geo: STORY, body: storyA, inset: { l: STORY_PAD.side, r: STORY_PAD.side, t: SAFE_CSS.top, b: SAFE_CSS.bottom } },
+  'B-9x16': { variant: 'B', ratio: '9x16', geo: STORY, body: storyB, inset: { l: STORY_PAD.side, r: STORY_PAD.side, t: SAFE_CSS.top, b: SAFE_CSS.bottom } },
 };
 
 /**
@@ -312,7 +337,7 @@ export function buildGiving(dsp, url = GIVE_URL) {
 
 /**
  * Page check, run on every graphic. Everything in the artboard must sit inside its frame, not just the
- * padding. The inset is in artboard CSS px. Stories pass the 250 px safe zone as inset.t and inset.b.
+ * padding. The inset is in artboard CSS px. Stories pass the story safe zones (215 px top, 255 px bottom) as inset.t and inset.b.
  * @param {import('playwright').Page} pg
  * @param {{cssW: number, inset: {l: number, r: number, t: number, b: number}}} g
  * @returns {Promise<string[]>} problems (empty when the content fits)

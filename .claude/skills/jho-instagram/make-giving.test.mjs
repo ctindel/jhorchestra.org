@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   assertGivingDay, boundsProblems, buildGiving, checkGiveUrl, GIVE_LABEL, GIVE_URL, renderGiving, resolveGivingOutDir,
-  STORY_BOTTOM_OUT, STORY_QR,
+  STORY_BOTTOM_OUT, STORY_QR, STORY_SAFE_BOTTOM_OUT, STORY_SAFE_TOP_OUT,
 } from './make-giving.mjs';
 import { STORY } from './make-instagram.mjs';
 import { encodeQr, formatBits, qrSvg, rsGenerator, rsRemainder } from './qr.mjs';
@@ -250,18 +250,22 @@ test('squares say "Link in bio"; stories do not, and stories leave an empty stic
   }
 });
 
-test('the story QR is 280 to 320 output px, and at least 4 px per module (49 modules with the quiet zone)', () => {
-  // Why: a phone reads the story QR at the display size. Below 4 px per module the scan fails, and the plate
-  // must stay large enough to show the block at a glance.
+test('the story QR is 340 output px or larger, and at least 4 px per module (49 modules with the quiet zone)', () => {
+  // Why: a phone reads the story QR at the display size. Below 4 px per module the scan fails. The user asked for
+  // about 340 px, the largest code on the graphic.
   const outPx = (STORY_QR * STORY.outW) / STORY.cssW;
-  assert.ok(outPx >= 280 && outPx <= 320, `story QR is ${outPx.toFixed(1)} output px`);
+  assert.ok(outPx >= 340, `story QR is ${outPx.toFixed(1)} output px`);
   assert.ok(outPx / 49 >= 4, `story QR is ${(outPx / 49).toFixed(2)} px per module`);
 });
 
-test('the story sticker zone ends above the 1670 px bottom safe-zone edge (250 px from the frame bottom)', () => {
-  // Why: Instagram covers the bottom 250 px of a story with its reply bar, so the sticker zone and the QR must sit
-  // above that. The sticker itself is an empty 420 x 160 area that the user places in the app.
-  assert.ok(STORY_BOTTOM_OUT <= STORY.outH - 250, `sticker zone ends at ${STORY_BOTTOM_OUT} px`);
+test('story content spans 215 to 1665 output px: top safe zone 215, bottom safe zone 255, sticker ends at 1665', () => {
+  // Why: Instagram draws its header over the top of a story and its reply bar over the bottom. The 215 top and 255
+  // bottom come from the user's layout decision; they are the only story zones, so changing them is a deliberate edit.
+  // The sticker zone is the last block, and it must end inside the bottom zone, not on it.
+  assert.equal(STORY_SAFE_TOP_OUT, 215);
+  assert.equal(STORY_SAFE_BOTTOM_OUT, 255);
+  assert.equal(STORY_BOTTOM_OUT, STORY.outH - 255);
+  assert.equal(STORY_BOTTOM_OUT, 1665);
 });
 
 /* ───────────────────────── page checks ───────────────────────── */

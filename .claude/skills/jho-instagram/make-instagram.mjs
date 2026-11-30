@@ -31,7 +31,7 @@ import { esc, validateConcert, resolvePeople, loadRoster, concertOutDir } from '
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(SKILL_DIR, '../../..');
 const DS_ROOT = path.join(REPO, 'design-system');
-const NS = 'JacksonHeightsOrchestraDesignSystem_6e3e82';
+export const NS = 'JacksonHeightsOrchestraDesignSystem_6e3e82';
 
 /* Fixed copy from design-system/CLAUDE.md. Never taken from the concert JSON. */
 const PRESENTS = 'The Jackson Heights Beautification Group Presents';
