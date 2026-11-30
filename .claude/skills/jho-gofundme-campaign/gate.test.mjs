@@ -102,3 +102,9 @@ test('printable: control characters (C0, C1, DEL) are removed; ordinary text, ac
 test('CampaignError is the error class the gate throws for operator-facing failures', () => {
   assert.ok(new CampaignError('x') instanceof Error);
 });
+
+test('qrVerifyBytes: the private copy still exists while a slow decoder reads it (no cleanup mid-decode)', async () => {
+  const { access } = await import('node:fs/promises');
+  const slow = async (p) => { await new Promise((r) => setTimeout(r, 30)); await access(p); return [PUBLIC]; };
+  assert.deepEqual(await qrVerifyBytes('x.png', Buffer.from([1, 2, 3]), PUBLIC, slow), []);
+});

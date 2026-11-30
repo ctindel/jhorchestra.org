@@ -86,7 +86,7 @@ export async function qrVerifyBytes(name, bytes, url, decode) {
   try {
     const p = path.join(dir, path.basename(name));
     await writeFile(p, bytes, { flag: 'wx', mode: 0o600 });
-    return qrVerifyProblems(p, url, decode);
+    return await qrVerifyProblems(p, url, decode); // await: the finally must not delete the file mid-decode
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
